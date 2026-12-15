@@ -170,8 +170,11 @@ public class LoopbackServerHost
         // =====================================================================
         // [Day 2 추가 1] 최전방 429 Rate Limiting 미들웨어 (엔드포인트 진입 전 차단)
         // =====================================================================
+
+        // 모든 요청을 처리하기 전에 최상단에서 예외처리
         _ropApp.Use(async (context, next) =>
         {
+            // RateLimit 기능이 켜져있을때 
             if (ChaosRuntime.RateLimitEnabled && context.Request.Path.StartsWithSegments("/api/v1"))
             {
                 bool isAllowed = true;
@@ -179,6 +182,8 @@ public class LoopbackServerHost
 
                 lock (_rateLimitLock)
                 {
+
+                    // 특정기간(2초)동안 얼마나 많이 명령이 시도되었는지 체크하여 이후 진입 허용 여부 체크
                     var now = ChaosRuntime.SimElapsed;
                     if (now >= _windowResetAt)
                     {
@@ -193,7 +198,8 @@ public class LoopbackServerHost
                         isAllowed = false;
                 }
 
-                if (!isAllowed)
+                
+                if (!isAllowed) // 이후 진입 허용 안함
                 {
                     ChaosRuntime.Blocked429Count++;
                     await ChaosRuntime.LogAsync("SlotB", "SlotB", "MIDDLEWARE",
@@ -201,7 +207,7 @@ public class LoopbackServerHost
                         "BLOCKED",
                         $"Pipeline: RateLimitMiddleware (Short-Circuit)\nWindowQuota: {MaxRequestsPerWindow} req / {RetryAfterSeconds}s\nAction: Return 429 + Retry-After: {RetryAfterSeconds}");
 
-                    context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    context.Response.StatusCode = StatusCodes.Status429TooManyRequests; 
                     context.Response.Headers["Retry-After"] = RetryAfterSeconds.ToString();
                     await context.Response.WriteAsJsonAsync(new
                     {
@@ -264,6 +270,7 @@ public class LoopbackServerHost
                     "BLOCKED",
                     $"OrderId: {orderId}\nCurrentState: {currentState}\nRule: LOADED_MOVING 상태에서는 즉시 DELETE 불가 (하역 또는 회송 선행 필수)");
 
+                // 409 에러 발생 (현재 상태와 요청이 안맞음)
                 return Results.Conflict(new
                 {
                     error = "STATE_CONFLICT_LOADED_AMR",
@@ -472,13 +479,15 @@ public class Ex014Runner
 
         // 1. 정상 배차 생성 (ORD-5001 / AMR-01)
         var createRes = await _client.PostAsJsonAsync("/api/v1/orders",
-            new OrderRequest("PLT-990", "DOCK-B", "LINE-07"));
-        var created = await createRes.Content.ReadFromJsonAsync<OrderResponse>();
-        string orderId = created?.OrderId ?? "ORD-5001";
+            new OrderRequest("PLT-990", "DOCK-B", "LINE-07")); // 오더 생성됨
+        var created = await createRes.Content.ReadFromJsonAsync<OrderResponse>(); // 받아온 오더를 Json로 역직렬화
+
+        // orderID, robotID 가져오기
+        string orderId = created?.OrderId ?? "ORD-5001"; 
         string robotId = created?.AssignedRobot ?? "AMR-01";
 
-        // 2. 현장 로봇(SlotD)이 화물을 싣고 주행을 시작함 (LOADED_MOVING 상태 전이)
-        await server.SimulateAmrLoadedMovingAsync(orderId, robotId, "PLT-990");
+        // 2. 현장 로봇(SlotD)이 화물을 싣고 주행을 시작한다고 가정함 (상태값 변경)
+        await server.SimulateAmrLoadedMovingAsync(orderId, robotId, "PLT-990"); 
 
         // 3. 상위 WMS(SlotA)가 현장 적재 사실을 모른 채 뒤늦게 배차 취소(DELETE) 전송
         var delRes = await _client.DeleteAsync($"/api/v1/orders/{orderId}");
