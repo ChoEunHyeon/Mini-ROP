@@ -1,17 +1,19 @@
 ## 아키텍처 구조 (v1.0) 
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Process["MiniROP.exe (Single Process / Multi-Thread)"]
-        direction LR
+        direction TB
 
         subgraph SlotA["Slot A: 상위 WMS (Ex001Runner)"]
+            direction LR
             Client["HttpClient (Keep-Alive)<br/>Timeout = Infinite"]
-            Retry["Retry Policy (Max 2)<br/>동일 Idempotency-Key 재전송"]
+            Retry["Retry Policy (Max 2)<br/>동일 Idempotency-Key 유지"]
             Client --- Retry
         end
 
         subgraph Proxy["장애 주입 프록시 (ChaosHttpHandler)"]
+            direction LR
             PreLog["전처리: 송신 패킷 로깅"]
             PostDrop["후처리: DropNextResponse<br/>201 응답 증발 & Timeout 유발"]
             PreLog --> PostDrop
@@ -28,13 +30,14 @@ flowchart LR
         end
 
         subgraph UI["싱글스텝 관제 엔진 (ChaosRuntime + WPF UI)"]
-            Traces["ObservableCollection&lt;PacketTrace&gt;<br/>(실시간 패킷 트레이스 렌더링)"]
+            direction LR
+            Traces["ObservableCollection&lt;PacketTrace&gt;<br/>(실시간 패킷 트레이스)"]
             StepGate["TaskCompletionSource (_stepQueue)<br/>[다음 패킷 ▶] 비동기 인터락"]
+            Traces --- StepGate
         end
 
         SlotA ==>|"1. HTTP POST"| Proxy
         Proxy ==>|"2. TCP Loopback (:5000)"| SlotB
-
         SlotA & Proxy & SlotB -.->|"await LogAsync() 일시정지"| UI
     end
 
