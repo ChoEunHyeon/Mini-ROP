@@ -1,0 +1,28 @@
+[
+    {
+        "profileId": "SMART_BUILDING",
+        "profileName": "스마트빌딩 서비스 로봇 통합 관제",
+        "slotA": "임직원 오더 앱",
+        "slotB": "통합 서비스 ROP",
+        "slotC": "엘리베이터 DCS 서버",
+        "slotD": "이기종 배송 AMR",
+        "sampleOrderPayload": {
+            "itemId": "DOC-104",
+            "from": "1F_LOBBY",
+            "to": "8F_R&D"
+        }
+    },
+    {
+        "profileId": "SMART_FACTORY",
+        "profileName": "스마트팩토리 공정 물류 관제",
+        "slotA": "상위 WMS/MES",
+        "slotB": "물류 관제 코어(MCS)",
+        "slotC": "공정 설비 PLC 게이트웨이",
+        "slotD": "중량물 Fork AGV",
+        "sampleOrderPayload": {
+            "itemId": "PLT-772",
+            "from": "DOCK-A",
+            "to": "LINE-03"
+        }
+    }
+]

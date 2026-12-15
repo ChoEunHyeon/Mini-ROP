@@ -1,0 +1,18 @@
+[
+    {
+        "id": "EX-001",
+        "layer": "L1_UPPER_REST",
+        "title": "응답 패킷 유실 시 타임아웃 재전송으로 인한 중복 배차",
+        "faultRule": {
+            "dropFirstResponse": true,
+            "clientTimeoutMs": 1500,
+            "maxRetries": 3
+        },
+        "icdSpec": {
+            "faultOrigin": "네트워크 순단 + Slot A 자동 재전송",
+            "defenseOwner": "Slot B (관제 API Gateway & Redis 캐시)",
+            "mandatoryClause": "모든 POST 오더 생성 요청 헤더에 UUID 기반 Idempotency-Key 필수 포함. 관제 서버는 동일 키 유입 시 신규 배차를 차단하고 24시간 동안 기존 처리 응답(201)을 재반환함."
+        },
+        "kpiTarget": "동일 오더 중복 배차 건수 (방어 전 2건 → 방어 후 0건)"
+    }
+]
