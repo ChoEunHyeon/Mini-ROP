@@ -5,18 +5,16 @@ flowchart TB
     subgraph Process["MiniROP.exe (Single Process / Multi-Thread)"]
         direction TB
 
-        subgraph SlotA["Slot A: 상위 WMS (Ex001Runner)"]
-            direction LR
-            Client["HttpClient (Keep-Alive)<br/>Timeout = Infinite"]
-            Retry["Retry Policy (Max 2)<br/>동일 Idempotency-Key 유지"]
-            Client --- Retry
+        subgraph SlotA["Slot A: 상위 WMS Client (Ex001Runner)"]
+            A_Node["HttpClient (Keep-Alive) + Retry Policy (Max 2, 동일 Idempotency-Key)"]
         end
 
-        subgraph Proxy["장애 주입 프록시 (ChaosHttpHandler - Client 내부)"]
+        subgraph Proxy["ChaosHttpHandler (Client 내부 장애 주입 파이프라인)"]
             direction LR
-            PreLog["1. 전처리 (Request)<br/>송신 패킷 로깅"]
-            PostDrop["4. 후처리 (Response)<br/>DropNextResponse 발동 시<br/>201 증발 & Timeout 유발"]
-        end
+            PreLog["[전처리] Request 송신 로깅"]
+            ~~~
+            PostDrop["[후처리] DropNextResponse 발동 시<br/>201 응답 증발 및 Timeout 유발"]
+        end****
 
         subgraph SlotB["Slot B: ROP 코어 서버 (Kestrel :5000)"]
             direction TB
@@ -28,24 +26,19 @@ flowchart TB
             Endpoint -->|"신규 요청 시"| Dispatch
         end
 
-        subgraph UI["싱글스텝 관제 엔진 (ChaosRuntime + WPF UI)"]
-            direction LR
-            Traces["ObservableCollection&lt;PacketTrace&gt;<br/>(실시간 패킷 트레이스)"]
-            StepGate["TaskCompletionSource (_stepQueue)<br/>[다음 패킷 ▶] 비동기 인터락"]
-            Traces --- StepGate
+        subgraph UI["ChaosRuntime & WPF UI (싱글스텝 관제)"]
+            StepUI["LogAsync() 실시간 패킷 트레이스 / TaskCompletionSource 스텝 제어"]
         end
 
-        %% 실제 왕복(Round-Trip) 패킷 경로
-        SlotA ==>|"HTTP POST 호출"| PreLog
-        PreLog ==>|"2. TCP Loopback 요청 (:5000)"| Endpoint
-        Endpoint ==>|"3. 201 Created 응답 반환"| PostDrop
-        PostDrop -.->|"정상 시 응답 전달 / 장애 시 Timeout 예외"| SlotA
-
-        SlotA & Proxy & SlotB -.->|"await LogAsync() 일시정지"| UI
+        SlotA -->|"1. HTTP POST 요청"| Proxy
+        Proxy -->|"2. TCP Loopback (:5000)"| SlotB
+        SlotB -->|"3. 201 Created 반환"| Proxy
+        Proxy -.->|"4. 정상 응답 또는 Timeout 예외"| SlotA
+        SlotB -.->|"패킷 인터락"| UI
     end
 
-    style IdemCache fill:#004d40,stroke:#26a69a,stroke-width:2px,color:#ffffff
-    style PostDrop fill:#7f1d1d,stroke:#ef5350,stroke-width:2px,color:#ffffff
+    style PostDrop fill:#991b1b,stroke:#f87171,stroke-width:2px,color:#ffffff
+    style IdemCache fill:#065f46,stroke:#34d399,stroke-width:2px,color:#ffffff
 ```
 
 ## 실행 및 패킷 트레이스 검증 결과
