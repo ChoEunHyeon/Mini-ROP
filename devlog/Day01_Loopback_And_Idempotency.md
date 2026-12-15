@@ -5,7 +5,7 @@ flowchart TB
     subgraph Process["MiniROP.exe (Single Process / Multi-Thread)"]
         direction TB
 
-        subgraph SlotA["Slot A: (Ex001Runner) WMS"]
+        subgraph SlotA["Slot A: Ex001Runner (WMS)"]
             A_Node["HttpClient (Keep-Alive) + Retry Policy (Max 2, 동일 Idempotency-Key)"]
         end
 
@@ -26,7 +26,7 @@ flowchart TB
             Endpoint -->|"신규 요청 시"| Dispatch
         end
 
-        subgraph UI["ChaosRuntime & WPF UI (싱글스텝 관제)"]
+        subgraph UI["ChaosRuntime & WPF UI<BR/>(싱글스텝 관제)"]
             StepUI["LogAsync() 실시간 패킷 트레이스 / TaskCompletionSource 스텝 제어"]
         end
 
