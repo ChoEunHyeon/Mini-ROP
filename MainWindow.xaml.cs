@@ -9,20 +9,21 @@ public partial class MainWindow : Window
 {
     private readonly LoopbackServerHost _serverHost = new();
     private readonly Ex001Runner _ex001Runner = new();
+    private readonly Ex008Runner _ex008Runner = new();
+    private readonly Ex014Runner _ex014Runner = new();
 
     public MainWindow()
     {
         InitializeComponent();
         TraceListBox.ItemsSource = ChaosRuntime.Traces;
+        UpdateScenarioLabels();
 
-        // 패킷이 1줄 추가될 때마다 즉시 포커스 이동 -> 우측 Raw 인스펙터 실시간 변경!
         ChaosRuntime.TraceAdded += item =>
         {
             TraceListBox.SelectedItem = item;
             TraceListBox.ScrollIntoView(item);
         };
 
-        // 수동 1스텝 모드에서 다음 단계 대기 중일 때만 [다음 패킷 ▶] 버튼 활성화
         ChaosRuntime.StepWaitingChanged += isWaiting =>
         {
             BtnNextStep.IsEnabled = isWaiting;
@@ -40,6 +41,37 @@ public partial class MainWindow : Window
         Closed += async (_, _) => await _serverHost.StopAsync();
     }
 
+    private void ScenarioCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (BtnOff == null || BtnOn == null || ResultText == null) return;
+        UpdateScenarioLabels();
+    }
+
+    private void UpdateScenarioLabels()
+    {
+        KpiBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+        ResultText.Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+
+        switch (ScenarioCombo.SelectedIndex)
+        {
+            case 0:
+                BtnOff.Content = "1. 방어 OFF (중복 배차)";
+                BtnOn.Content = "2. 방어 ON (멱등키 방어)";
+                ResultText.Text = "[EX-001] 201 응답 유실(Timeout)로 클라이언트가 재전송할 때의 중복 배차 A/B 비교를 실행하세요.";
+                break;
+            case 1:
+                BtnOff.Content = "1. 방어 OFF (폭주 무방비)";
+                BtnOn.Content = "2. 방어 ON (429 미들웨어)";
+                ResultText.Text = "[EX-008] 순간 4건 연속 폭주 호출 시 최전방 429 선제 차단 및 Retry-After 백오프 복구를 검증하세요.";
+                break;
+            case 2:
+                BtnOff.Content = "1. 방어 OFF (유령 화물 사고)";
+                BtnOn.Content = "2. 방어 ON (409 상태 방어)";
+                ResultText.Text = "[EX-014] 화물 적재 주행 중(LOADED_MOVING)인 로봇에 강제 취소(DELETE)가 들어올 때의 상태 머신 방어를 검증하세요.";
+                break;
+        }
+    }
+
     private void ModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         ChaosRuntime.Mode = ModeCombo.SelectedIndex switch
@@ -49,7 +81,6 @@ public partial class MainWindow : Window
             _ => ReplayMode.Instant
         };
 
-        // 수동 모드에서 멈춰 있다가 슬로우/실시간으로 바꾸면 즉시 나머지 진행
         if (ChaosRuntime.Mode != ReplayMode.SingleStep)
             ChaosRuntime.ReleaseAllPendingSteps();
     }
@@ -67,33 +98,65 @@ public partial class MainWindow : Window
 
     private async Task RunSimulationAsync(bool enableDefense)
     {
+        ScenarioCombo.IsEnabled = false;
         BtnOff.IsEnabled = false;
         BtnOn.IsEnabled = false;
+        KpiBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(51, 65, 85));
         ResultText.Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240));
         ResultText.Text = "시퀀스 진행 중...";
 
         try
         {
-            await _ex001Runner.RunAsync(enableDefense: enableDefense, injectDropFault: true);
+            int scenarioIdx = ScenarioCombo.SelectedIndex;
 
-            int count = ChaosRuntime.DispatchedRobotCount;
-            if (count > 1)
+            if (scenarioIdx == 0)
             {
-                KpiBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68));
-                ResultText.Foreground = new SolidColorBrush(Color.FromRgb(252, 165, 165));
-                ResultText.Text = $"[방어 OFF 결과] 동일 오더에 출동한 로봇: {count}대 (AMR-01, AMR-02 중복 배차 사고 발생!)";
+                await _ex001Runner.RunAsync(_serverHost, enableDefense);
+                int count = ChaosRuntime.DispatchedRobotCount;
+                SetKpiResult(
+                    isSuccess: count == 1,
+                    failMsg: $"[방어 OFF 결과] 동일 오더에 출동한 로봇: {count}대 (AMR-01, AMR-02 중복 배차 사고 발생!)",
+                    passMsg: $"[방어 ON 결과] 동일 오더에 출동한 로봇: {count}대 (Idempotency-Key 캐시 히트 → 중복 배차 0건 완벽 방어!)");
             }
-            else
+            else if (scenarioIdx == 1)
             {
-                KpiBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                ResultText.Foreground = new SolidColorBrush(Color.FromRgb(110, 231, 183));
-                ResultText.Text = $"[방어 ON 결과] 동일 오더에 출동한 로봇: {count}대 (Idempotency-Key 캐시 히트 → 중복 배차 0건 완벽 방어!)";
+                await _ex008Runner.RunAsync(_serverHost, enableDefense);
+                int blocked = ChaosRuntime.Blocked429Count;
+                SetKpiResult(
+                    isSuccess: blocked > 0,
+                    failMsg: "[방어 OFF 결과] 폭주 패킷 4건 전부 코어 엔드포인트 직격! (미들웨어 차단 0건 → 서버 과부하 위험)",
+                    passMsg: $"[방어 ON 결과] 폭주 패킷 {blocked}건 미들웨어 선제 차단(429) 성공! → 클라이언트 Retry-After(2초) 대기 후 안전 복구 완료");
+            }
+            else if (scenarioIdx == 2)
+            {
+                await _ex014Runner.RunAsync(_serverHost, enableDefense);
+                SetKpiResult(
+                    isSuccess: !ChaosRuntime.OrphanedCargoIncident,
+                    failMsg: "[방어 OFF 결과] 적재 주행(LOADED_MOVING) 로봇 강제 취소됨! → 주행로 한가운데 유령 화물(PLT-990) 고립 사고 발생!",
+                    passMsg: "[방어 ON 결과] 적재 주행 로봇 강제 취소 차단(409 Conflict) 성공! → 유령 화물 방지 및 하역 회송 절차로 안전 전환");
             }
         }
         finally
         {
+            ScenarioCombo.IsEnabled = true;
             BtnOff.IsEnabled = true;
             BtnOn.IsEnabled = true;
+        }
+    }
+
+    private void SetKpiResult(bool isSuccess, string failMsg, string passMsg)
+    {
+        if (!isSuccess)
+        {
+            KpiBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+            ResultText.Foreground = new SolidColorBrush(Color.FromRgb(252, 165, 165));
+            ResultText.Text = failMsg;
+        }
+        else
+        {
+            KpiBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+            ResultText.Foreground = new SolidColorBrush(Color.FromRgb(110, 231, 183));
+            ResultText.Text = passMsg;
         }
     }
 }

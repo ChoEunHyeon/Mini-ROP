@@ -5,7 +5,10 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:MiniROP"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
+        Title="MiniROP - Protocol &amp; Architecture Fault Testbed"
+        Height="640"
+        Width="1060"
+        Background="#0F172A">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -13,71 +16,94 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- 1. 상단 시나리오 & 실행 컨트롤 바 (2줄 구성으로 창 크기와 무관하게 잘림 방지) -->
         <Border Grid.Row="0"
                 Background="#1E293B"
                 CornerRadius="8"
                 Padding="14,12"
                 Margin="0,0,0,12">
-            <DockPanel LastChildFill="False">
-                <Button x:Name="BtnOff"
-                        Content="1. 방어 OFF (중복 배차)"
-                        Click="BtnDefenseOff_Click"
-                        IsEnabled="False"
-                        Background="#EF4444"
-                        Foreground="Black"
-                        FontWeight="Bold"
-                        BorderThickness="0"
-                        Padding="12,9"
-                        Margin="0,0,8,0"
-                        Cursor="Hand" />
+            <StackPanel>
+                <!-- 1단: 시나리오 선택 + 서버 상태 표시 -->
+                <DockPanel LastChildFill="False"
+                           Margin="0,0,0,10">
+                    <TextBlock Text="검증 시나리오:"
+                               VerticalAlignment="Center"
+                               FontWeight="Bold"
+                               Foreground="#E2E8F0"
+                               Margin="0,0,8,0" />
+                    <ComboBox x:Name="ScenarioCombo"
+                              Width="390"
+                              VerticalContentAlignment="Center"
+                              SelectedIndex="0"
+                              SelectionChanged="ScenarioCombo_SelectionChanged">
+                        <ComboBoxItem Content="[Day 1 / EX-001] 응답 유실 타임아웃 &amp; Idempotency-Key 방어" />
+                        <ComboBoxItem Content="[Day 2 / EX-008] API 트래픽 폭주 &amp; 429 Rate Limit 미들웨어" />
+                        <ComboBoxItem Content="[Day 2 / EX-014] 적재 주행 AMR 취소 &amp; 409 상태 충돌 방어" />
+                    </ComboBox>
 
-                <Button x:Name="BtnOn"
-                        Content="2. 방어 ON (멱등키 방어)"
-                        Click="BtnDefenseOn_Click"
-                        IsEnabled="False"
-                        Background="#10B981"
-                        Foreground="Black"
-                        FontWeight="Bold"
-                        BorderThickness="0"
-                        Padding="12,9"
-                        Margin="0,0,16,0"
-                        Cursor="Hand" />
+                    <TextBlock x:Name="ServerStatusText"
+                               DockPanel.Dock="Right"
+                               VerticalAlignment="Center"
+                               Foreground="#94A3B8"
+                               FontFamily="Consolas"
+                               Text="● 내장 ROP 서버 시작 중..." />
+                </DockPanel>
 
-                <!-- 재생 속도 / 싱글 스텝 모드 선택 -->
-                <TextBlock Text="진행 모드:"
-                           VerticalAlignment="Center"
-                           Foreground="#94A3B8"
-                           Margin="0,0,6,0" />
-                <ComboBox x:Name="ModeCombo"
-                          Width="155"
-                          VerticalContentAlignment="Center"
-                          SelectedIndex="0"
-                          SelectionChanged="ModeCombo_SelectionChanged"
-                          Margin="0,0,8,0">
-                    <ComboBoxItem Content="슬로우 모션 (0.8초)" />
-                    <ComboBoxItem Content="수동 1스텝 (코드 분석)" />
-                    <ComboBoxItem Content="실시간 (지연 없음)" />
-                </ComboBox>
+                <!-- 2단: 방어 OFF/ON A/B 실행 버튼 + 재생 모드 -->
+                <DockPanel LastChildFill="False">
+                    <Button x:Name="BtnOff"
+                            Content="1. 방어 OFF (중복 배차)"
+                            Click="BtnDefenseOff_Click"
+                            IsEnabled="False"
+                            Background="#EF4444"
+                            Foreground="Black"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Padding="12,9"
+                            Margin="0,0,8,0"
+                            Cursor="Hand" />
 
-                <Button x:Name="BtnNextStep"
-                        Content="다음 패킷 ▶"
-                        Click="BtnNextStep_Click"
-                        IsEnabled="False"
-                        Background="#3B82F6"
-                        Foreground="White"
-                        FontWeight="Bold"
-                        BorderThickness="0"
-                        Padding="12,9"
-                        Cursor="Hand" />
+                    <Button x:Name="BtnOn"
+                            Content="2. 방어 ON (멱등키 방어)"
+                            Click="BtnDefenseOn_Click"
+                            IsEnabled="False"
+                            Background="#10B981"
+                            Foreground="Black"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Padding="12,9"
+                            Margin="0,0,16,0"
+                            Cursor="Hand" />
 
-                <TextBlock x:Name="ServerStatusText"
-                           DockPanel.Dock="Right"
-                           VerticalAlignment="Center"
-                           Foreground="#94A3B8"
-                           FontFamily="Consolas"
-                           Text="● 내장 ROP 서버 시작 중..." />
-            </DockPanel>
+                    <TextBlock Text="진행 모드:"
+                               VerticalAlignment="Center"
+                               Foreground="#94A3B8"
+                               Margin="0,0,6,0" />
+                    <ComboBox x:Name="ModeCombo"
+                              Width="155"
+                              VerticalContentAlignment="Center"
+                              SelectedIndex="0"
+                              SelectionChanged="ModeCombo_SelectionChanged"
+                              Margin="0,0,8,0">
+                        <ComboBoxItem Content="슬로우 모션 (0.8초)" />
+                        <ComboBoxItem Content="수동 1스텝 (코드 분석)" />
+                        <ComboBoxItem Content="실시간 (지연 없음)" />
+                    </ComboBox>
+
+                    <Button x:Name="BtnNextStep"
+                            Content="다음 패킷 ▶"
+                            Click="BtnNextStep_Click"
+                            IsEnabled="False"
+                            Background="#3B82F6"
+                            Foreground="White"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Padding="12,9"
+                            Cursor="Hand" />
+                </DockPanel>
+            </StackPanel>
         </Border>
+
         <!-- 2. 중단 KPI 비교 배너 -->
         <Border x:Name="KpiBanner"
                 Grid.Row="1"
@@ -88,10 +114,11 @@
                 Padding="14,10"
                 Margin="0,0,0,12">
             <TextBlock x:Name="ResultText"
-                       FontSize="15"
+                       FontSize="14.5"
                        FontWeight="Bold"
                        Foreground="#E2E8F0"
-                       Text="상단 버튼을 눌러 장애 주입(응답 패킷 드랍) A/B 비교 시뮬레이션을 실행하세요." />
+                       TextWrapping="Wrap"
+                       Text="상단 시나리오를 선택하고 [방어 OFF] / [방어 ON] A/B 비교 시뮬레이션을 실행하세요." />
         </Border>
 
         <!-- 3. 하단 메인 영역: 좌측 패킷 시퀀스 ListBox + 우측 Raw 패킷 인스펙터 -->
@@ -102,7 +129,6 @@
                 <ColumnDefinition Width="1.2*" />
             </Grid.ColumnDefinitions>
 
-            <!-- [좌측] 실시간 패킷 시퀀스 ListBox -->
             <ListBox x:Name="TraceListBox"
                      Grid.Column="0"
                      Background="Transparent"
@@ -159,7 +185,6 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <!-- 1줄: 순번 · 시각 · 상태 배지 · 송수신 방향 · 프로토콜 -->
                             <StackPanel Grid.Row="0"
                                         Orientation="Horizontal"
                                         Margin="0,0,0,6">
@@ -197,7 +222,6 @@
                                 </TextBlock>
                             </StackPanel>
 
-                            <!-- 2줄: 패킷 요약 메시지 -->
                             <TextBlock x:Name="SummaryText"
                                        Grid.Row="1"
                                        Text="{Binding Summary, Mode=OneWay}"
@@ -208,7 +232,6 @@
                                        TextWrapping="Wrap" />
                         </Grid>
 
-                        <!-- 상태 태그별 색상 자동 변경 트리거 -->
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding StatusTag}"
                                          Value="DROPPED">
@@ -218,6 +241,15 @@
                                 <Setter TargetName="SummaryText"
                                         Property="Foreground"
                                         Value="#FCA5A5" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StatusTag}"
+                                         Value="BLOCKED">
+                                <Setter TargetName="Badge"
+                                        Property="Background"
+                                        Value="#8B5CF6" />
+                                <Setter TargetName="SummaryText"
+                                        Property="Foreground"
+                                        Value="#DDD6FE" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding StatusTag}"
                                          Value="WARN">
@@ -242,7 +274,6 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <!-- [우측] 선택된 패킷 Raw Detail 인스펙터 -->
             <Border Grid.Column="2"
                     Background="#1E293B"
                     BorderBrush="#334155"
