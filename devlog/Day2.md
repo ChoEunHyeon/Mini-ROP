@@ -11,11 +11,12 @@
 
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400, "padding": 20}}}%%
 flowchart TB
-    subgraph Process["MiniROP.exe (Single Process / Multi-Thread)"]
+    subgraph Process["MiniROP.exe"]
         direction TB
 
-        subgraph SlotA["Slot A: 상위 WMS Client (Ex008Runner)"]
+        subgraph SlotA["Slot A: 상위 WMS Client "]
             A_Node["4건 연속 전송/ <br/> 429 수신 시 Retry-After(2초) 대기 후 재전송"]
         end
 
@@ -45,7 +46,6 @@ flowchart TB
 
     style MW fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
     style Endpoint fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#cbd5e1
-
 ```
 
 2초를 측정할 가상 타이머를 추가
@@ -78,4 +78,4 @@ _pauseDepth의 역할: 클라이언트와 서버가 동시에 LogAsync를 중첩
 
 방어 ON: 패킷 형식이나 권한에는 아무 문제가 없지만, 서버 내부의 도메인 상태 머신(Domain Guard)이 현재 로봇 상태(LOADED_MOVING)와 취소 명령이 물리적으로 양립할 수 없음을 감지해 409 Conflict를 반환합니다. 동시에 응답 본문에 해결 절차(REROUTE_TO_RETURN_BUFFER)를 담아 알려주어, WMS가 강제 취소 대신 '하역 버퍼 구역으로 회송(반납)'하는 변경 절차로 안전하게 우회하도록 유도합니다.
 
-설계 의도: 앞선 EX-008(429)이 서버 입구 미들웨어에서 막아야 하는 문제라면, EX-014(409)는 반드시 비즈니스 도메인 내부에서 설비의 물리적 상태(State Machine)와 대조해 막아야 하는 문제임을 대비시켜 보여줍니다.
+설계 의도: 앞선 EX-002(429)이 서버 입구 미들웨어에서 막아야 하는 문제라면, EX-003(409)는 반드시 비즈니스 도메인 내부에서 설비의 물리적 상태(State Machine)와 대조해 막아야 하는 문제임을 대비시켜 보여줍니다.

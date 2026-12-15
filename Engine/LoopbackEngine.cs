@@ -401,9 +401,9 @@ public class Ex001Runner
 }
 
 // =========================================================================
-// [Day 2 시나리오 A] EX-008: API 트래픽 폭주 & 429 Rate Limit / Retry-After
+// [Day 2 시나리오 A] EX-002: API 트래픽 폭주 & 429 Rate Limit / Retry-After
 // =========================================================================
-public class Ex008Runner
+public class Ex002Runner
 {
     private readonly HttpClient _client = new(new ChaosHttpHandler())
     {
@@ -461,9 +461,9 @@ public class Ex008Runner
 }
 
 // =========================================================================
-// [Day 2 시나리오 B] EX-014: 적재 주행 중 취소 & 409 Conflict 상태 충돌 방어
+// [Day 2 시나리오 B] EX-003: 적재 주행 중 취소 & 409 Conflict 상태 충돌 방어
 // =========================================================================
-public class Ex014Runner
+public class Ex003Runner
 {
     private readonly HttpClient _client = new(new ChaosHttpHandler())
     {

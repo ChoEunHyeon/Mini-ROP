@@ -9,8 +9,8 @@ public partial class MainWindow : Window
 {
     private readonly LoopbackServerHost _serverHost = new();
     private readonly Ex001Runner _ex001Runner = new();
-    private readonly Ex008Runner _ex008Runner = new();
-    private readonly Ex014Runner _ex014Runner = new();
+    private readonly Ex002Runner _ex008Runner = new();
+    private readonly Ex003Runner _ex014Runner = new();
 
     public MainWindow()
     {
