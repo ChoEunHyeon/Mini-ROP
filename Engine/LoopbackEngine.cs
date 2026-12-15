@@ -41,7 +41,7 @@ public static class ChaosRuntime
     private static int _seq;
 
     public static ReplayMode Mode { get; set; } = ReplayMode.SlowMotion;
-    public static int SlowMotionDelayMs { get; set; } = 800;
+    public static int SlowMotionDelayMs { get; set; } = 1200;
 
     // UI 렌더링/싱글스텝 대기 시간을 제외한 순수 시뮬레이션 경과 시각 (Rate Limit 윈도우 계산용)
     public static TimeSpan SimElapsed => _simClock.Elapsed;
