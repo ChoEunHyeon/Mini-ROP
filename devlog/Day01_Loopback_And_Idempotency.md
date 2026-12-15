@@ -2,8 +2,44 @@
 
 ```mermaid
 flowchart LR
-    A[Slot A: WMS Client] -->|HTTP POST| H[ChaosHttpHandler]
-    H -->|localhost:5000| B[Slot B: Kestrel Server]
+    subgraph Process["MiniROP.exe (Single Process / Multi-Thread)"]
+        direction LR
+
+        subgraph SlotA["Slot A: 상위 WMS (Ex001Runner)"]
+            Client["HttpClient (Keep-Alive)<br/>Timeout = Infinite"]
+            Retry["Retry Policy (Max 2)<br/>동일 Idempotency-Key 재전송"]
+            Client --- Retry
+        end
+
+        subgraph Proxy["장애 주입 프록시 (ChaosHttpHandler)"]
+            PreLog["전처리: 송신 패킷 로깅"]
+            PostDrop["후처리: DropNextResponse<br/>201 응답 증발 & Timeout 유발"]
+            PreLog --> PostDrop
+        end
+
+        subgraph SlotB["Slot B: ROP 코어 서버 (Kestrel :5000)"]
+            direction TB
+            Endpoint["POST /api/v1/orders"]
+            IdemCache[("_idempotencyCache<br/>(ConcurrentDictionary)")]
+            Dispatch["AMR 배차 확정 및 채번<br/>(ORD-5001 / AMR-01)"]
+
+            Endpoint <-->|"Key 중복 조회"| IdemCache
+            Endpoint -->|"신규 요청 시"| Dispatch
+        end
+
+        subgraph UI["싱글스텝 관제 엔진 (ChaosRuntime + WPF UI)"]
+            Traces["ObservableCollection&lt;PacketTrace&gt;<br/>(실시간 패킷 트레이스 렌더링)"]
+            StepGate["TaskCompletionSource (_stepQueue)<br/>[다음 패킷 ▶] 비동기 인터락"]
+        end
+
+        SlotA ==>|"1. HTTP POST"| Proxy
+        Proxy ==>|"2. TCP Loopback (:5000)"| SlotB
+
+        SlotA & Proxy & SlotB -.->|"await LogAsync() 일시정지"| UI
+    end
+
+    style IdemCache fill:#e6fffa,stroke:#00897b,stroke-width:2px
+    style PostDrop fill:#ffebee,stroke:#e53935,stroke-width:2px
 ```
 
 ## 실행 및 패킷 트레이스 검증 결과
