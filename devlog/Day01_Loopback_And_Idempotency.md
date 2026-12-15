@@ -41,8 +41,8 @@ flowchart TB
         SlotA & Proxy & SlotB -.->|"await LogAsync() 일시정지"| UI
     end
 
-    style IdemCache fill:#e6fffa,stroke:#00897b,stroke-width:2px
-    style PostDrop fill:#ffebee,stroke:#e53935,stroke-width:2px
+    style IdemCache fill:#004d40,stroke:#26a69a,stroke-width:2px,color:#ffffff
+    style PostDrop fill:#7f1d1d,stroke:#ef5350,stroke-width:2px,color:#ffffff
 ```
 
 ## 실행 및 패킷 트레이스 검증 결과
