@@ -5,7 +5,7 @@ flowchart TB
     subgraph Process["MiniROP.exe (Single Process / Multi-Thread)"]
         direction TB
 
-        subgraph SlotA["Slot A: 상위 WMS Client (Ex001Runner)"]
+        subgraph SlotA["Slot A: (Ex001Runner) WMS"]
             A_Node["HttpClient (Keep-Alive) + Retry Policy (Max 2, 동일 Idempotency-Key)"]
         end
 
@@ -30,14 +30,16 @@ flowchart TB
             StepUI["LogAsync() 실시간 패킷 트레이스 / TaskCompletionSource 스텝 제어"]
         end
 
-        %% 위(SlotA) -> 아래(SlotB) 순서가 뒤집히지 않도록 정방향 굵은 실선 우선 배치
+        %% 모든 연결을 서브그래프 외곽끼리 위 -> 아래 순서로만 선언!
+        %% 1) 내려가는 요청 (굵은 실선 ==>)
         SlotA ==>|"1. HTTP POST 요청"| Proxy
         Proxy ==>|"2. TCP Loopback (:5000)"| SlotB
 
-        %% 역방향 응답은 점선(-.->)으로 표기해 레이아웃 역전 방지 + 라벨 길이 단축(잘림 방지)
-        SlotB -.->|"3. 201 응답 반환"| Proxy
-        Proxy -.->|"4. 응답 전달 / Timeout 발생"| SlotA
+        %% 2) 올라오는 응답 (선언 순서는 위->아래로 유지하되 역방향 화살촉 <.-- 사용)
+        Proxy <.-|"3. 201 응답 반환"| SlotB
+        SlotA <.-|"4. 응답 전달 / Timeout"| Proxy
 
+        %% 3) 맨 아래 관제 UI 고정
         SlotB -.->|"실시간 로깅 & 싱글스텝 대기"| UI
     end
 
