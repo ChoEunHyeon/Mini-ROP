@@ -14,7 +14,7 @@ flowchart TB
             PreLog["[전처리] Request 송신 로깅"]
             ~~~
             PostDrop["[후처리] DropNextResponse 발동 시<br/>201 응답 증발 및 Timeout 유발"]
-        end****
+        end
 
         subgraph SlotB["Slot B: ROP 코어 서버 (Kestrel :5000)"]
             direction TB
