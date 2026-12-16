@@ -18,7 +18,6 @@ public enum ReplayMode
     SingleStep, // [다음 패킷 ▶] 버튼을 누를 때마다 1단계씩 진행
     Instant     // 지연 없이 즉시 실행
 }
-
 public record PacketTrace(
     int Seq,
     string Timestamp,
