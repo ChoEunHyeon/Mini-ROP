@@ -8,10 +8,12 @@ namespace MiniROP;
 
 public partial class MainWindow : Window
 {
-    private readonly LoopbackServerHost _serverHost = new();
+    private readonly RopServer _broker = new();
+    private readonly MqttBroker _rop = new();
     private readonly Ex001Runner _ex001Runner = new();
     private readonly Ex002Runner _ex008Runner = new();
     private readonly Ex003Runner _ex014Runner = new();
+    private readonly Ex004Runner _ex004Runner = new();
 
     public MainWindow()
     {
@@ -32,14 +34,19 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
-            await _serverHost.StartAsync();
-            ServerStatusText.Text = "● 내장 ROP 서버 구동 중 (localhost:5000)";
+            await _rop.StartAsync();
+            await _broker.StartAsync();
+            ServerStatusText.Text = "● ROP(HTTP:5000) & MQTT(:11883) 구동 중";
             ServerStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
             BtnOff.IsEnabled = true;
             BtnOn.IsEnabled = true;
         };
 
-        Closed += async (_, _) => await _serverHost.StopAsync();
+        Closed += async (_, _) =>
+        {
+            await _rop.StopAsync();
+            await _broker.StopAsync();
+        };
     }
 
     private void ScenarioCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -69,6 +76,11 @@ public partial class MainWindow : Window
                 BtnOff.Content = "1. 방어 OFF (유령 화물 사고)";
                 BtnOn.Content = "2. 방어 ON (409 상태 방어)";
                 ResultText.Text = "[EX-014] 화물 적재 주행 중(LOADED_MOVING)인 로봇에 강제 취소(DELETE)가 들어올 때의 상태 머신 방어를 검증하세요.";
+                break;
+            case 3:
+                BtnOff.Content = "1. 방어 OFF (역주행 사고)";
+                BtnOn.Content = "2. 방어 ON (updateId 검증)";
+                ResultText.Text = "[EX-004] Wi-Fi 로밍 중 MQTT QoS 1 옛날 패킷(updateId:1)이 뒤늦게 재수신될 때의 VDA 5050 주행 방어를 검증하세요.";
                 break;
         }
     }
@@ -112,7 +124,7 @@ public partial class MainWindow : Window
 
             if (scenarioIdx == 0)
             {
-                await _ex001Runner.RunAsync(_serverHost, enableDefense);
+                await _ex001Runner.RunAsync(_broker, enableDefense);
                 int count = ChaosRuntime.DispatchedRobotCount;
                 SetKpiResult(
                     isSuccess: count == 1,
@@ -121,7 +133,7 @@ public partial class MainWindow : Window
             }
             else if (scenarioIdx == 1)
             {
-                await _ex008Runner.RunAsync(_serverHost, enableDefense);
+                await _ex008Runner.RunAsync(_broker, enableDefense);
                 int blocked = ChaosRuntime.Blocked429Count;
                 SetKpiResult(
                     isSuccess: blocked > 0,
@@ -130,11 +142,19 @@ public partial class MainWindow : Window
             }
             else if (scenarioIdx == 2)
             {
-                await _ex014Runner.RunAsync(_serverHost, enableDefense);
+                await _ex014Runner.RunAsync(_broker, enableDefense);
                 SetKpiResult(
                     isSuccess: !ChaosRuntime.OrphanedCargoIncident,
                     failMsg: "[방어 OFF 결과] 적재 주행(LOADED_MOVING) 로봇 강제 취소됨! → 주행로 한가운데 유령 화물(PLT-990) 고립 사고 발생!",
                     passMsg: "[방어 ON 결과] 적재 주행 로봇 강제 취소 차단(409 Conflict) 성공! → 유령 화물 방지 및 하역 회송 절차로 안전 전환");
+            }
+            else if (scenarioIdx == 3)
+            {
+                var res = await _ex004Runner.RunAsync(_broker,enableDefense);
+                SetKpiResult(
+                    isSuccess: !res.ReverseDriveIncident && res.RejectedStaleCount > 0,
+                    failMsg: "[방어 OFF 결과] 이미 N3에 도착한 로봇이 지연 수신된 옛날 패킷(updateId:1)으로 경로를 덮어써 N1 급제동·역주행 사고 발생!",
+                    passMsg: $"[방어 ON 결과] 지연·중복 MQTT 패킷 {res.RejectedStaleCount}건 폐기(updateId 단조 증가 검증) → N3 주행 유지 및 상태 보고 완료!");
             }
         }
         finally

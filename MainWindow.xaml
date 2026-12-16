@@ -39,6 +39,7 @@
                         <ComboBoxItem Content="[Day 1 / EX-001] 응답 유실 타임아웃 &amp; Idempotency-Key 방어" />
                         <ComboBoxItem Content="[Day 2 / EX-002] API 트래픽 폭주 &amp; 429 Rate Limit 미들웨어" />
                         <ComboBoxItem Content="[Day 2 / EX-003] 적재 주행 AMR 취소 &amp; 409 상태 충돌 방어" />
+                        <ComboBoxItem Content="[Day 3 /EX-004] MQTT QoS 1 지연·중복 수신 &amp; VDA 5050 역주행 방어" />
                     </ComboBox>
 
                     <TextBlock x:Name="ServerStatusText"

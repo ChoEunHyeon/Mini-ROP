@@ -15,7 +15,7 @@ public class Ex001Runner
         Timeout = Timeout.InfiniteTimeSpan
     };
 
-    public async Task RunAsync(LoopbackServerHost server, bool enableDefense)
+    public async Task RunAsync(RopServer server, bool enableDefense)
     {
         ChaosRuntime.Reset();
         server.ResetServerState();

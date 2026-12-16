@@ -5,9 +5,11 @@ using System.Collections.Concurrent;
 
 namespace MiniROP.Engine;
 
-public class LoopbackServerHost
+public class RopServer
 {
     private WebApplication? _ropApp;
+    
+    public RopMqtt Mqtt { get; } = new();// ROP 서버 본체가 자신의 하위 MQTT 관제 모듈을 부품으로 소유!
     private readonly ConcurrentDictionary<string, OrderResponse> _idempotencyCache = new();
     private readonly ConcurrentDictionary<string, string> _orderStates = new();
 
@@ -173,11 +175,15 @@ public class LoopbackServerHost
         });
 
         await _ropApp.StartAsync();
+        await Mqtt.ConnectAsync();
     }
 
     public async Task StopAsync()
     {
         ChaosRuntime.ReleaseAllPendingSteps();
+        await Mqtt.DisposeAsync();
         if (_ropApp != null) await _ropApp.StopAsync();
+
+
     }
 }
