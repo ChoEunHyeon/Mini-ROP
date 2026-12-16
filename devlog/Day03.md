@@ -64,4 +64,4 @@ flowchart TB
 
     style Guard fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
     style Drive fill:#1e293b,stroke:#64748b,stroke-width:1px,color:#cbd5e1
-```****
+```
