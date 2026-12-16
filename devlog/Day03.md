@@ -31,7 +31,7 @@
 
 ## 다이어그램
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 400, "padding": 20}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 500, "padding": 20}}}%%
 flowchart TB
     subgraph Process["MiniROP.exe"]
         direction TB
@@ -41,7 +41,7 @@ flowchart TB
         end
 
         subgraph Broker["MqttBroker (TCP :11883)"]
-            M_Node["내장 MQTT 브로커 (QoS 1)<br/>1. updateId:1 ➔ 2. updateId:2 ➔ 3. 지연된 updateId:1 재유입"]
+            M_Node["내장 MQTT 브로커 (QoS 1)<br/>1. Id:1 ➔ 2. Id:2 ➔ 3. 지연된 Id:1 재유입"]
         end
 
         subgraph SlotD["Slot D: AmrAgent (AMR-01)"]
