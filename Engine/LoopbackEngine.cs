@@ -11,7 +11,7 @@ using System.Windows;
 using System.Windows.Threading;
 
 namespace MiniROP.Engine;
-
+aaa
 public enum ReplayMode
 {
     SlowMotion, // 0.8초 간격으로 한 줄씩 자동 재생
