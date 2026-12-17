@@ -25,6 +25,10 @@
 
 ---
 
+### 실제 현장과 다른 점, 단일 프로세스 안에서 물리적으로 전원을 끊을 수 없으니, SimulatePowerLossAsync()에서 TriggerLwtAsync를 명시적으로 호출해 브로커가 보낸 것처럼 동작시킴
+
+---
+
 ### **요약:** 전원이 끊긴 로봇은 스스로 장애를 보고할 수 없다는 물리적 한계를 브로커 계층의 대리 알림(MQTT LWT)과 관제 계층의 노드 고장 격리·우회 라우팅으로 해결하는 무중단 트래픽 제어 아키텍처
 
 ---
@@ -39,7 +43,7 @@ flowchart TB
         subgraph SlotB["Slot B: RopServer (RopMqtt)"]
             direction TB
             Guard["[LWT 감지 & 트래픽 제어기]<br/>전체 연결 상태 구독 (agv/+/connection)<br/>CONNECTIONBROKEN 수신 시 N2 고장 격리"]
-            Route["[동적 우회 배차 엔진]<br/>격리 노드(N2) 대기 없이 즉시 회피<br/>AMR-02 우회 경로(N4→N6→N5) 하달"]
+            Route["[동적 우회 배차 엔진]<br/>AMR-02 우회 경로(N4→N6→N5) 하달"]
 
             Guard -->|"Lock 해제 및 격리 전환"| Route
         end
@@ -49,7 +53,8 @@ flowchart TB
         end
 
         subgraph SlotD["Slot D: AmrAgent (AMR-01 / AMR-02)"]
-            D_Node["AMR-01: 접속 시 LWT 등록 후 N2에서 전원 단락<br/>AMR-02: 우회 경로(order) 수신 후 무중단 주행"]
+            D_Node["AMR-01: 접속 시 LWT 등록 후 N2에서 전원 단락"]
+            D_Node2["AMR-02:<br/> 1. 동일 교차로 통과 경로(`N4→N2→N5`)로 진입 시도<br/>2. 우회 경로 전달받고 N2 회피하여 이동"]
         end
 
         %% 상하 순서 강제 고정
