@@ -79,10 +79,28 @@ public class MqttBroker
 
         _mqttServer = new MqttFactory().CreateMqttServer(options);
         await _mqttServer.StartAsync();
+
+        //  브로커가 메시지를 먼저 보내는 척 하기 위함 (단일 프로세스에서의 LWT 전달을 흉내내기 위함)
+        _brokerPublisher = new MqttFactory().CreateMqttClient();
+        var pubOptions = new MqttClientOptionsBuilder()
+            .WithTcpServer("127.0.0.1", BrokerPort)
+            .WithClientId($"Broker-LWT-Dispatcher-{Guid.NewGuid():N}")
+            .Build();
+
+        await _brokerPublisher.ConnectAsync(pubOptions);
     }
 
     public async Task StopAsync()
     {
+        _willTable.Clear();
+
+        if (_brokerPublisher != null)
+        {
+            if (_brokerPublisher.IsConnected)
+                await _brokerPublisher.DisconnectAsync();
+            _brokerPublisher.Dispose();
+        }
+
         if (_mqttServer != null)
             await _mqttServer.StopAsync();
     }

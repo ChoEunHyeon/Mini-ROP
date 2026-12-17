@@ -43,9 +43,11 @@ public class AmrAgent : IAsyncDisposable
             var willPayload = JsonSerializer.Serialize(
                 new Vda5050ConnectionMessage(RobotId, "CONNECTIONBROKEN"));
 
-            builder.WithWillTopic(ConnectionTopic)
-                   .WithWillPayload(willPayload)
-                   .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
+            // "vda5050/v2/agv/{RobotId}/connection"에 "CONNECTIONBROKEN" 메시지(페이로드) QOS1로 등록
+            // 루프백 단일 프로세스에서는 동작안함
+            //builder.WithWillTopic(ConnectionTopic)
+            //       .WithWillPayload(willPayload)
+            //       .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
 
             MqttBroker.RegisterWill(_clientId, ConnectionTopic, willPayload);
         }
