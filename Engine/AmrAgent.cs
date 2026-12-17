@@ -8,10 +8,12 @@ namespace MiniROP.Engine;
 public class AmrAgent : IAsyncDisposable
 {
     private readonly IMqttClient _client = new MqttFactory().CreateMqttClient();
+    private readonly string _clientId;
 
     public string RobotId { get; }
     public string OrderTopic => $"vda5050/v2/agv/{RobotId}/order";
     public string StateTopic => $"vda5050/v2/agv/{RobotId}/state";
+    public string ConnectionTopic => $"vda5050/v2/agv/{RobotId}/connection";
 
     // 로봇 온보드 메모리에 들고 있는 현재 주행 상태
     public string CurrentOrderId { get; private set; } = "";
@@ -25,26 +27,75 @@ public class AmrAgent : IAsyncDisposable
     public AmrAgent(string robotId)
     {
         RobotId = robotId;
+        _clientId = $"{RobotId}-{Guid.NewGuid():N}";
         _client.ApplicationMessageReceivedAsync += OnOrderReceivedAsync;
     }
 
-    public async Task ConnectAsync()
+    public async Task ConnectAsync(bool enableLwt = false, bool logLwtStatus = false)
     {
-        var options = new MqttClientOptionsBuilder()
+        var builder = new MqttClientOptionsBuilder()
             .WithTcpServer("127.0.0.1", MqttBroker.BrokerPort)
-            .WithClientId($"{RobotId}-{Guid.NewGuid():N}")
-            .Build();
+            .WithClientId(_clientId);
 
-        await _client.ConnectAsync(options);
+        // 브로커 접속 시 LWT(유언장) 사전 등록
+        if (enableLwt)
+        {
+            var willPayload = JsonSerializer.Serialize(
+                new Vda5050ConnectionMessage(RobotId, "CONNECTIONBROKEN"));
+
+            builder.WithWillTopic(ConnectionTopic)
+                   .WithWillPayload(willPayload)
+                   .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
+
+            MqttBroker.RegisterWill(_clientId, ConnectionTopic, willPayload);
+        }
+
+        await _client.ConnectAsync(builder.Build());
         await _client.SubscribeAsync(OrderTopic, MqttQualityOfServiceLevel.AtLeastOnce);
+
+        if (logLwtStatus)
+        {
+            if (enableLwt)
+            {
+                await ChaosRuntime.LogAsync("SlotD", "Broker", "MQTT-CONNECT",
+                    $"[{RobotId} 접속] 브로커에 LWT 유언장(CONNECTIONBROKEN) 사전 등록 완료",
+                    "OK",
+                    $"Topic: {ConnectionTopic}\nWill QoS: 1 (AtLeastOnce)\nWill Payload: {{\"RobotId\":\"{RobotId}\",\"ConnectionState\":\"CONNECTIONBROKEN\"}}");
+            }
+            else
+            {
+                await ChaosRuntime.LogAsync("SlotD", "Broker", "MQTT-CONNECT",
+                    $"[{RobotId} 접속] LWT(유언장) 미설정 상태로 브로커 연결",
+                    "WARN",
+                    "Will Message: (None) → 로봇 돌연사 시 브로커가 ROP에 알림을 보내지 않음");
+            }
+        }
     }
+
+    // 배터리 단락 돌연사 재현 (정상 유언장 해제 없이 연결이 끊겨 브로커 LWT가 즉시 발동됨)
+    public async Task SimulatePowerLossAsync()
+    {
+        await ChaosRuntime.LogAsync("SlotD", "SlotD", "HARDWARE",
+            $"⚡ [{RobotId} 돌연사] 교차로({CurrentNode}) 위에서 배터리 전원 단락! (TCP 소켓 비정상 끊김)",
+            "DROPPED",
+            $"RobotId: {RobotId}\nOccupiedNode: {CurrentNode}\nSocket Action: Abrupt Close without Clean Disconnect");
+
+        if (_client.IsConnected)
+            await _client.DisconnectAsync();
+
+        // 실제 현장에서는 전원/네트워크 단절로 Keep-Alive가 끊길 때 브로커가 자동 발송하지만,
+        // 단일 프로세스 시뮬레이터에서는 물리적 단절 재현이 어렵고 DisconnectAsync()는 정상 종료로 처리되므로
+        // LWT 발행을 명시적으로 트리거함
+        await MqttBroker.TriggerLwtAsync(_clientId); 
+    }
+
 
     private async Task OnOrderReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {
         var json = e.ApplicationMessage.ConvertPayloadToString() ?? "";
         var order = JsonSerializer.Deserialize<Vda5050OrderMessage>(json)!;
 
-        // 1. [방어 ON] 동일 OrderUpdateId에서 이미 처리한 번호 이하(<=)가 들어오면 즉시 폐기
+        // 1. [방어 ON] 동일 OrderId에서 이미 처리한 번호 이하(<=)가 들어오면 즉시 폐기
         if (ChaosRuntime.DefenseEnabled && order.OrderId == CurrentOrderId && order.OrderUpdateId <= CurrentUpdateId)
         {
             RejectedStaleCount++;
@@ -87,7 +138,6 @@ public class AmrAgent : IAsyncDisposable
         await ReportStateAsync("MOVING_NORMAL");
     }
 
-    // mqtt 응답 작성 -> broker에 전송
     private async Task ReportStateAsync(string drivingStatus, string? errorCode = null)
     {
         var state = new Vda5050StateMessage(CurrentOrderId, CurrentUpdateId, CurrentNode, drivingStatus, errorCode);
@@ -104,6 +154,8 @@ public class AmrAgent : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        MqttBroker.ClearWill(_clientId); // 정상 종료 시에는 브로커 유언장 폐기
+
         if (_client.IsConnected)
             await _client.DisconnectAsync();
         _client.Dispose();

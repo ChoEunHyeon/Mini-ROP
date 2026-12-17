@@ -20,10 +20,13 @@ public class RopServer
     public int MaxRequestsPerWindow { get; set; } = 3;
     public int RetryAfterSeconds { get; set; } = 2;
 
+    // 로직 재시작, 초기화 위함
     public void ResetServerState()
     {
         _idempotencyCache.Clear();
         _orderStates.Clear();
+        Mqtt.ResetTrafficState(); // 교차로 Lock 초기화 추가
+
         lock (_rateLimitLock)
         {
             _windowRequestCount = 0;

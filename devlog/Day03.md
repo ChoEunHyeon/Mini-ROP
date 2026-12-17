@@ -46,7 +46,7 @@ flowchart TB
 
         subgraph SlotD["Slot D: AmrAgent (AMR-01)"]
             direction TB
-            Guard["[VDA 5050 버전 검증]<br/>동일 UpatedId 내 단조 증가 검사<br/>수신 updateId <= 현재Id 시 즉시 폐기"]
+            Guard["[VDA 5050 버전 검증]<br/>동일 OrderId 내 단조 증가 검사<br/>수신 updateId <= 현재Id 시 즉시 폐기"]
             Drive["[온보드 주행 제어기]<br/>BaseNodes 경로 갱신 및 모터 주행<br/>(구버전 덮어쓰기 및 역주행 차단됨)"]
 
             Guard -->|"신규/상위 updateId만 통과"| Drive
