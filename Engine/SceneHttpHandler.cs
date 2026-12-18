@@ -4,9 +4,9 @@ using System.Net.Http;
 namespace MiniROP.Engine;
 
 [DebuggerNonUserCode]
-public class ChaosHttpHandler : DelegatingHandler
+public class SceneHttpHandler : DelegatingHandler
 {
-    public ChaosHttpHandler() : base(new HttpClientHandler()) { }
+    public SceneHttpHandler() : base(new HttpClientHandler()) { }
 
     [DebuggerHidden]
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -16,17 +16,17 @@ public class ChaosHttpHandler : DelegatingHandler
             ? string.Join(",", request.Headers.GetValues("Idempotency-Key")) : "(없음)";
 
         var reqBody = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "(empty)";
-        await ChaosRuntime.LogAsync("SlotA", "SlotB", "REST",
+        await SceneRuntime.LogAsync("SlotA", "SlotB", "REST",
             $"{request.Method} {request.RequestUri?.PathAndQuery}", "OK",
             $"Request: {request.Method} {request.RequestUri?.PathAndQuery}\nIdempotency-Key: {idemKey}\nBody: {reqBody}");
 
         var response = await base.SendAsync(request, cancellationToken);
         var resBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        if (ChaosRuntime.DropNextResponse)
+        if (SceneRuntime.DropNextResponse)
         {
-            ChaosRuntime.DropNextResponse = false;
-            await ChaosRuntime.LogAsync("SlotB", "SlotA", "REST",
+            SceneRuntime.DropNextResponse = false;
+            await SceneRuntime.LogAsync("SlotB", "SlotA", "REST",
                 $"⚡ {(int)response.StatusCode} 응답 패킷 네트워크 순단 유실!", "DROPPED",
                 $"서버는 이미 배차를 완료했으나 응답만 유실됨:\n{resBody}");
 
@@ -47,7 +47,7 @@ public class ChaosHttpHandler : DelegatingHandler
             _ => "OK"
         };
 
-        await ChaosRuntime.LogAsync("SlotB", "SlotA", "REST",
+        await SceneRuntime.LogAsync("SlotB", "SlotA", "REST",
             $"{(int)response.StatusCode} {response.StatusCode}", tag, rawDetail);
 
         return response;

@@ -71,7 +71,7 @@ public class RopMqtt : IAsyncDisposable
             ? "QoS: 1 (AtLeastOnce) | DUP: 1 (Broker Retransmission)"
             : "QoS: 1 (AtLeastOnce) | DUP: 0";
 
-        await ChaosRuntime.LogAsync("SlotB", "SlotD", "MQTT",
+        await SceneRuntime.LogAsync("SlotB", "SlotD", "MQTT",
             logSummary, logTag,
             $"Broker: tcp://127.0.0.1:{MqttBroker.BrokerPort}\nTopic: {topic}\n{dupHeader}\n\n{json}");
 
@@ -94,7 +94,7 @@ public class RopMqtt : IAsyncDisposable
         string topic = $"facility/v1/elevator/{elevatorId}/cmd";
         var json = JsonSerializer.Serialize(cmd, new JsonSerializerOptions { WriteIndented = true });
 
-        await ChaosRuntime.LogAsync("SlotB", "SlotC", "MQTT",
+        await SceneRuntime.LogAsync("SlotB", "SlotC", "MQTT",
             logSummary, logTag,
             $"Broker: tcp://127.0.0.1:{MqttBroker.BrokerPort}\nTopic: {topic}\n\n{json}");
 
@@ -115,7 +115,7 @@ public class RopMqtt : IAsyncDisposable
         _lastRobotNodes.TryGetValue(robotId, out var currentNode);
         if (currentNode != requiredCabinNode)
         {
-            await ChaosRuntime.LogAsync("SlotB", "SlotB", "INTERLOCK",
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "INTERLOCK",
                 $"[출발 보류] {robotId} 내부 안착 미확인(현재: {currentNode ?? "알수없음"}) → 승강기 출발 차단!",
                 "BLOCKED",
                 $"RequiredNode: {requiredCabinNode}\nReportedNode: {currentNode}");
@@ -138,7 +138,7 @@ public class RopMqtt : IAsyncDisposable
         if (isolatedNode != null)
         {
             string deadRobot = _faultIsolatedNodes[isolatedNode];
-            await ChaosRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
                 $"[데드락 회피 & 우회 전환] {isolatedNode} 고장 격리({deadRobot}) 확인 → {robotId} 우회 경로([{string.Join("→", bypassPath)}]) 산출!",
                 "RECOVERED",
                 $"Blocked Primary Path: [{string.Join(" → ", primaryPath)}]\nBypass Path Selected: [{string.Join(" → ", bypassPath)}]");
@@ -155,7 +155,7 @@ public class RopMqtt : IAsyncDisposable
         if (lockedNode != null)
         {
             string holder = _nodeLocks[lockedNode];
-            await ChaosRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
                 $"⚠️ [교차로 데드락 발생] {lockedNode} 점유 로봇({holder}) 돌연사 미감지 → 후속 {robotId} 진입 허가 무한 대기!",
                 "DROPPED",
                 $"Requested Path: [{string.Join(" → ", primaryPath)}]\nLocked Node: {lockedNode} (Held by dead {holder})\nStatus: INFINITE_WAIT_DEADLOCK");
@@ -192,7 +192,7 @@ public class RopMqtt : IAsyncDisposable
             : !state.IsHoldLocked && state.DoorState.Contains("TIMER") ? "WARN"
             : "OK";
 
-        await ChaosRuntime.LogAsync("SlotC", "SlotB", "MQTT",
+        await SceneRuntime.LogAsync("SlotC", "SlotB", "MQTT",
             $"EV STATE 수신 ({state.ElevatorId} | 층: {state.CurrentFloor}, 도어: {state.DoorState}, Hold잠금: {state.IsHoldLocked})",
             tag,
             $"Topic: {e.ApplicationMessage.Topic}\nPayload:\n{json}");
@@ -220,7 +220,7 @@ public class RopMqtt : IAsyncDisposable
             }
 
             string nodeInfo = heldNodes.Count > 0 ? string.Join(", ", heldNodes) : "(없음)";
-            await ChaosRuntime.LogAsync("Broker", "SlotB", "MQTT-LWT",
+            await SceneRuntime.LogAsync("Broker", "SlotB", "MQTT-LWT",
                 $"🚨 [브로커 LWT 유언 수신] {conn.RobotId} 돌연사 즉시 감지(CONNECTIONBROKEN) → 점유 노드({nodeInfo}) 대기 해제 및 고장 격리!",
                 "RECOVERED",
                 $"Topic: {e.ApplicationMessage.Topic}\nTriggered By: MqttBroker LWT (Unclean TCP Disconnect)\nPayload: {json}\nAction: Node [{nodeInfo}] Lock Revoked -> FAULT_ISOLATED");
@@ -247,7 +247,7 @@ public class RopMqtt : IAsyncDisposable
             _ => "OK"
         };
 
-        await ChaosRuntime.LogAsync("SlotD", "SlotB", "MQTT",
+        await SceneRuntime.LogAsync("SlotD", "SlotB", "MQTT",
             $"STATE 수신 (lastNode: {state.LastNodeId}, updateId: {state.OrderUpdateId}, status: {state.DrivingStatus})",
             tag,
             $"Topic: {e.ApplicationMessage.Topic} (QoS 1)\nPayload:\n{json}");

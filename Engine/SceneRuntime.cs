@@ -6,7 +6,7 @@ using System.Windows.Threading;
 
 namespace MiniROP.Engine;
 
-public static class ChaosRuntime
+public static class SceneRuntime
 {
     public static ObservableCollection<PacketTrace> Traces { get; } = [];
     private static readonly ConcurrentQueue<TaskCompletionSource<bool>> _stepQueue = new();

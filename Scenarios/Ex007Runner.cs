@@ -19,10 +19,10 @@ public class Ex007Runner
 
     public async Task<Ex007Result> RunAsync(RopServer rop, EmsServer ems, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         rop.ResetServerState();
         ems.ResetState(); // EV-01 초기 위치: 8F 닫힘 상태
-        ChaosRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.DefenseEnabled = enableDefense;
 
         bool closedDoorCollision = false;
 
@@ -37,7 +37,7 @@ public class Ex007Runner
             if (!ems.IsReadyForBoardingAt1F)
             {
                 closedDoorCollision = true;
-                await ChaosRuntime.LogAsync("SlotD", "SlotC", "HARDWARE",
+                await SceneRuntime.LogAsync("SlotD", "SlotC", "HARDWARE",
                     $"⚡ [닫힌 승강장 도어 충돌 위험] EV-01은 아직 {ems.CurrentFloor}에서 이동 중(1F 도어: {ems.DoorState}) → 진입 불가!",
                     "DROPPED",
                     $"AMR-01 tried to enter N3_CABIN before Arrival Webhook!\nElevator Actual Floor: {ems.CurrentFloor}\n1F Landing Door: CLOSED");
@@ -55,7 +55,7 @@ public class Ex007Runner
                 "POST /ems/v1/elevators/EV-01/calls (1F 승강기 호출 요청)");
 
             // [방어 OFF] 2. 202 Accepted(2xx)를 '도착 완료'로 착각해 Webhook 대기 없이 즉시 진입 하달!
-            await ChaosRuntime.LogAsync("SlotB", "SlotB", "BUG",
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "BUG",
                 "⚠️ [비동기 상태 오판] HTTP 202(접수됨)를 도착 완료로 착각 → Webhook 수신 전 탑승 명령 조기 발행!",
                 "WARN",
                 "Misinterpreted HTTP 202 Accepted as synchronous 200 OK (Door Open).");
@@ -76,7 +76,7 @@ public class Ex007Runner
                 new EmsCallRequest("AMR-01", "1F", HoldDoor: true, CallbackUrl: RopWebhookUrl),
                 "POST /ems/v1/elevators/EV-01/calls (1F 호출 + HoldDoor + Webhook URL 등록)");
 
-            await ChaosRuntime.LogAsync("SlotB", "SlotB", "ASYNC-STATE",
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "ASYNC-STATE",
                 "[202 Accepted 비동기 대기] 승강기 이동 중(8F→1F) 인지 → AMR-01을 N2_WAIT에 홀딩하고 Webhook 대기",
                 "OK",
                 "ROP State: WAITING_FOR_EMS_WEBHOOK (Polling 불필요)");
@@ -103,7 +103,7 @@ public class Ex007Runner
     private async Task PostToEmsAsync<T>(string path, T body, string summary)
     {
         var reqJson = JsonSerializer.Serialize(body, new JsonSerializerOptions { WriteIndented = true });
-        await ChaosRuntime.LogAsync("SlotB", "SlotC", "REST",
+        await SceneRuntime.LogAsync("SlotB", "SlotC", "REST",
             summary, "OK",
             $"POST {EmsServer.BaseUrl}{path}\nContent-Type: application/json\n\n{reqJson}");
 
@@ -111,7 +111,7 @@ public class Ex007Runner
         var resBody = await res.Content.ReadAsStringAsync();
         var location = res.Headers.Location?.ToString() ?? "(none)";
 
-        await ChaosRuntime.LogAsync("SlotC", "SlotB", "REST",
+        await SceneRuntime.LogAsync("SlotC", "SlotB", "REST",
             $"{(int)res.StatusCode} {res.StatusCode} (비동기 작업 접수 완료 — Location: {location})",
             "OK",
             $"HTTP {(int)res.StatusCode} {res.StatusCode}\nLocation: {location}\n\n{resBody}");

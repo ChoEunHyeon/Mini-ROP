@@ -39,7 +39,7 @@ public class RopServer
     public async Task SimulateAmrLoadedMovingAsync(string orderId, string robotId, string itemId)
     {
         _orderStates[orderId] = "LOADED_MOVING";
-        await ChaosRuntime.LogAsync("SlotD", "SlotB", "MQTT",
+        await SceneRuntime.LogAsync("SlotD", "SlotB", "MQTT",
             $"{robotId} 상태 보고: 화물({itemId}) 적재 완료 및 주행 중(LOADED_MOVING)", "OK",
             $"Topic: vda5050/agv/{robotId}/state\nOrderId: {orderId}\ndriving: true\nloads: [{{ \"loadId\": \"{itemId}\" }}]\ninternalState: LOADED_MOVING");
     }
@@ -58,7 +58,7 @@ public class RopServer
         _ropApp.Use(async (context, next) =>
         {
             // RateLimit 기능이 켜져있을때 
-            if (ChaosRuntime.RateLimitEnabled && context.Request.Path.StartsWithSegments("/api/v1"))
+            if (SceneRuntime.RateLimitEnabled && context.Request.Path.StartsWithSegments("/api/v1"))
             {
                 bool isAllowed = true;
                 int currentCount;
@@ -67,7 +67,7 @@ public class RopServer
                 {
 
                     // 특정기간(2초)동안 얼마나 많이 명령이 시도되었는지 체크하여 이후 진입 허용 여부 체크
-                    var now = ChaosRuntime.SimElapsed;
+                    var now = SceneRuntime.SimElapsed;
                     if (now >= _windowResetAt)
                     {
                         _windowRequestCount = 0;
@@ -84,8 +84,8 @@ public class RopServer
                 
                 if (!isAllowed) // 이후 진입 허용 안함
                 {
-                    ChaosRuntime.Blocked429Count++;
-                    await ChaosRuntime.LogAsync("SlotB", "SlotB", "MIDDLEWARE",
+                    SceneRuntime.Blocked429Count++;
+                    await SceneRuntime.LogAsync("SlotB", "SlotB", "MIDDLEWARE",
                         $"[429 선제 차단] 윈도우 허용량 초과({currentCount}/{MaxRequestsPerWindow}) → 엔드포인트 진입 전 즉시 거절!",
                         "BLOCKED",
                         $"Pipeline: RateLimitMiddleware (Short-Circuit)\nWindowQuota: {MaxRequestsPerWindow} req / {RetryAfterSeconds}s\nAction: Return 429 + Retry-After: {RetryAfterSeconds}");
@@ -112,21 +112,21 @@ public class RopServer
         {
             var idemKey = ctx.Request.Headers["Idempotency-Key"].ToString();
 
-            if (ChaosRuntime.DefenseEnabled && !string.IsNullOrEmpty(idemKey)
+            if (SceneRuntime.DefenseEnabled && !string.IsNullOrEmpty(idemKey)
                 && _idempotencyCache.TryGetValue(idemKey, out var cachedResult))
             {
-                await ChaosRuntime.LogAsync("SlotB", "SlotB", "INTERNAL",
+                await SceneRuntime.LogAsync("SlotB", "SlotB", "INTERNAL",
                     $"멱등키 캐시 히트({idemKey}) → 중복 배차 차단!", "RECOVERED",
                     "Cached Response Replayed without dispatching new AMR.");
                 return Results.Created("/api/v1/orders/replayed", cachedResult);
             }
 
-            int robotNo = ++ChaosRuntime.DispatchedRobotCount;
+            int robotNo = ++SceneRuntime.DispatchedRobotCount;
             var orderId = $"ORD-{5000 + robotNo}";
             var assignedRobot = $"AMR-0{robotNo}";
             _orderStates[orderId] = "DISPATCHED";
 
-            await ChaosRuntime.LogAsync("SlotB", "SlotD", "MQTT",
+            await SceneRuntime.LogAsync("SlotB", "SlotD", "MQTT",
                 $"{assignedRobot} 배차 하달 ({req.ItemId}: {req.From}→{req.To})", "OK",
                 $"Topic: vda5050/agv/{assignedRobot}/order\nOrderId: {orderId}\nState: DISPATCHED");
 
@@ -146,9 +146,9 @@ public class RopServer
                 return Results.NotFound(new { error = "ORDER_NOT_FOUND", orderId });
 
             // 방어 ON일 때: 화물 적재 주행 중(LOADED_MOVING)이면 강제 취소 거절!
-            if (ChaosRuntime.DefenseEnabled && currentState == "LOADED_MOVING")
+            if (SceneRuntime.DefenseEnabled && currentState == "LOADED_MOVING")
             {
-                await ChaosRuntime.LogAsync("SlotB", "SlotB", "DOMAIN",
+                await SceneRuntime.LogAsync("SlotB", "SlotB", "DOMAIN",
                     $"[409 상태 충돌 방어] {orderId} 화물 적재 주행 중({currentState}) → 강제 취소 거절!",
                     "BLOCKED",
                     $"OrderId: {orderId}\nCurrentState: {currentState}\nRule: LOADED_MOVING 상태에서는 즉시 DELETE 불가 (하역 또는 회송 선행 필수)");
@@ -167,8 +167,8 @@ public class RopServer
             // 방어 OFF일 때: 적재 여부를 무시하고 취소시켜 현장에 유령 화물(Orphaned Cargo) 사고 발생!
             if (currentState == "LOADED_MOVING")
             {
-                ChaosRuntime.OrphanedCargoIncident = true;
-                await ChaosRuntime.LogAsync("SlotB", "SlotD", "MQTT",
+                SceneRuntime.OrphanedCargoIncident = true;
+                await SceneRuntime.LogAsync("SlotB", "SlotD", "MQTT",
                     $"⚠️ 상태 검증 미적용 → 적재 주행 중인 로봇 강제 정지/취소 하달! (유령 화물 고립)",
                     "DROPPED",
                     $"OrderId: {orderId}\nPreviousState: {currentState} -> CANCELED\nIncident: AMR stopped mid-corridor with loaded pallet!");
@@ -186,7 +186,7 @@ public class RopServer
         {
             WebhookReceivedCount++;
 
-            await ChaosRuntime.LogAsync("SlotB", "SlotB", "WEBHOOK-ACK",
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "WEBHOOK-ACK",
                 $"[Webhook 수신 완료] {payload.ElevatorId} {payload.Floor} 도착 (도어: {payload.DoorState}) → 200 OK 응답 반환",
                 "RECOVERED",
                 $"HTTP 200 OK\nEventType: {payload.EventType}\nFloor: {payload.Floor}\nDoorState: {payload.DoorState}\nHoldLocked: {payload.IsHoldLocked}");
@@ -200,7 +200,7 @@ public class RopServer
 
     public async Task StopAsync()
     {
-        ChaosRuntime.ReleaseAllPendingSteps();
+        SceneRuntime.ReleaseAllPendingSteps();
         await Mqtt.DisposeAsync();
         if (_ropApp != null) await _ropApp.StopAsync();
 

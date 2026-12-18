@@ -22,16 +22,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        TraceListBox.ItemsSource = ChaosRuntime.Traces;
+        TraceListBox.ItemsSource = SceneRuntime.Traces;
         UpdateScenarioLabels();
 
-        ChaosRuntime.TraceAdded += item =>
+        SceneRuntime.TraceAdded += item =>
         {
             TraceListBox.SelectedItem = item;
             TraceListBox.ScrollIntoView(item);
         };
 
-        ChaosRuntime.StepWaitingChanged += isWaiting =>
+        SceneRuntime.StepWaitingChanged += isWaiting =>
         {
             BtnNextStep.IsEnabled = isWaiting;
         };
@@ -108,20 +108,20 @@ public partial class MainWindow : Window
 
     private void ModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        ChaosRuntime.Mode = ModeCombo.SelectedIndex switch
+        SceneRuntime.Mode = ModeCombo.SelectedIndex switch
         {
             0 => ReplayMode.SlowMotion,
             1 => ReplayMode.SingleStep,
             _ => ReplayMode.Instant
         };
 
-        if (ChaosRuntime.Mode != ReplayMode.SingleStep)
-            ChaosRuntime.ReleaseAllPendingSteps();
+        if (SceneRuntime.Mode != ReplayMode.SingleStep)
+            SceneRuntime.ReleaseAllPendingSteps();
     }
 
     private void BtnNextStep_Click(object sender, RoutedEventArgs e)
     {
-        ChaosRuntime.NextStep();
+        SceneRuntime.NextStep();
     }
 
     private async void BtnDefenseOff_Click(object sender, RoutedEventArgs e)
@@ -146,7 +146,7 @@ public partial class MainWindow : Window
             if (scenarioIdx == 0)
             {
                 await _ex001Runner.RunAsync(_rop, enableDefense);
-                int count = ChaosRuntime.DispatchedRobotCount;
+                int count = SceneRuntime.DispatchedRobotCount;
                 SetKpiResult(
                     isSuccess: count == 1,
                     failMsg: $"[방어 OFF 결과] 동일 오더에 출동한 로봇: {count}대 (AMR-01, AMR-02 중복 배차 사고 발생!)",
@@ -155,7 +155,7 @@ public partial class MainWindow : Window
             else if (scenarioIdx == 1)
             {
                 await _ex002Runner.RunAsync(_rop, enableDefense);
-                int blocked = ChaosRuntime.Blocked429Count;
+                int blocked = SceneRuntime.Blocked429Count;
                 SetKpiResult(
                     isSuccess: blocked > 0,
                     failMsg: "[방어 OFF 결과] 폭주 패킷 4건 전부 코어 엔드포인트 직격! (미들웨어 차단 0건 → 서버 과부하 위험)",
@@ -165,7 +165,7 @@ public partial class MainWindow : Window
             {
                 await _ex003Runner.RunAsync(_rop, enableDefense);
                 SetKpiResult(
-                    isSuccess: !ChaosRuntime.OrphanedCargoIncident,
+                    isSuccess: !SceneRuntime.OrphanedCargoIncident,
                     failMsg: "[방어 OFF 결과] 적재 주행(LOADED_MOVING) 로봇 강제 취소됨! → 주행로 한가운데 유령 화물(PLT-990) 고립 사고 발생!",
                     passMsg: "[방어 ON 결과] 적재 주행 로봇 강제 취소 차단(409 Conflict) 성공! → 유령 화물 방지 및 하역 회송 절차로 안전 전환");
             }

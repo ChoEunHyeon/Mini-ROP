@@ -9,9 +9,9 @@ public class Ex005Runner
 {
     public async Task<Ex005Result> RunAsync(RopServer server, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         server.ResetServerState();
-        ChaosRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.DefenseEnabled = enableDefense;
 
         // 로봇 두대 생성
         await using var amr01 = new AmrAgent("AMR-01");

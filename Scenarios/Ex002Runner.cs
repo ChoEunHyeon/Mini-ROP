@@ -10,7 +10,7 @@ namespace MiniROP.Scenarios;
 // =========================================================================
 public class Ex002Runner
 {
-    private readonly HttpClient _client = new(new ChaosHttpHandler())
+    private readonly HttpClient _client = new(new SceneHttpHandler())
     {
         BaseAddress = new Uri("http://localhost:5000"),
         Timeout = Timeout.InfiniteTimeSpan
@@ -18,10 +18,10 @@ public class Ex002Runner
 
     public async Task RunAsync(RopServer server, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         server.ResetServerState();
-        ChaosRuntime.DefenseEnabled = enableDefense;
-        ChaosRuntime.RateLimitEnabled = enableDefense; // 방어 ON일 때만 429 미들웨어 활성화
+        SceneRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.RateLimitEnabled = enableDefense; // 방어 ON일 때만 429 미들웨어 활성화
 
         // 짧은 순간에 4건 연속 버스트 요청 발사 (윈도우 허용량은 2초당 최대 3건)
         for (int seq = 1; seq <= 4; seq++)
@@ -46,14 +46,14 @@ public class Ex002Runner
                         waitSec = parsed;
                     }
 
-                    await ChaosRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
+                    await SceneRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
                         $"요청 #{seq} [429 수신] → Retry-After({waitSec}초) 백오프 대기 후 재전송",
                         "WARN", $"RateLimit Backoff Triggered: Waiting {waitSec}s before retry.");
 
                     // 실제 대기 동안 ChaosRuntime._simClock이 흘러 서버 윈도우가 리셋됨
                     await Task.Delay(TimeSpan.FromSeconds(waitSec + 0.15));
 
-                    await ChaosRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
+                    await SceneRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
                         $"백오프({waitSec}초) 완료 → 요청 #{seq} 안전 재전송",
                         "RECOVERED", "Window reset elapsed. Retrying burst request.");
                     continue;

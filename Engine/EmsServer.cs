@@ -98,7 +98,7 @@ public class EmsServer
         var payload = new EmsWebhookPayload(eventType, elevatorId, CurrentFloor, DoorState, IsHoldLocked);
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
 
-        await ChaosRuntime.LogAsync("SlotC", "SlotB", "WEBHOOK",
+        await SceneRuntime.LogAsync("SlotC", "SlotB", "WEBHOOK",
             $"POST /api/v1/webhooks/elevator ({eventType}: {arrivedFloor} 도착 및 도어 {DoorState})",
             "OK",
             $"POST {_registeredCallbackUrl}\nContent-Type: application/json\n\n{json}");

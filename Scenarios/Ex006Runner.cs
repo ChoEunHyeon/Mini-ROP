@@ -9,9 +9,9 @@ public class Ex006Runner
 {
     public async Task<Ex006Result> RunAsync(RopServer server, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         server.ResetServerState();
-        ChaosRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.DefenseEnabled = enableDefense;
 
         await using var ev01 = new ElevatorLegacy("EV-01");
         await using var amr01 = new AmrAgent("AMR-01");
@@ -24,7 +24,7 @@ public class Ex006Runner
         {
             if (targetNode != "N3_CABIN") return true;
 
-            await ChaosRuntime.LogAsync("SlotD", "SlotD", "HARDWARE",
+            await SceneRuntime.LogAsync("SlotD", "SlotD", "HARDWARE",
                 "⚠️ [AMR-01 탑승 지연] 승강장 문턱(Sill) 단차 감속 진입 중... (소요 시간 4.5초 > 기본 도어 타이머 3.0초)",
                 "WARN",
                 "Obstacle/Sill Detected at Elevator Threshold.\nBoarding Duration: 4.5s (Exceeds standard 3.0s passenger door timer)");

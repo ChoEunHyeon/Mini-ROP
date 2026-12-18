@@ -11,7 +11,7 @@ namespace MiniROP.Scenarios;
 // =========================================================================
 public class Ex003Runner
 {
-    private readonly HttpClient _client = new(new ChaosHttpHandler())
+    private readonly HttpClient _client = new(new SceneHttpHandler())
     {
         BaseAddress = new Uri("http://localhost:5000"),
         Timeout = Timeout.InfiniteTimeSpan
@@ -19,9 +19,9 @@ public class Ex003Runner
 
     public async Task RunAsync(RopServer server, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         server.ResetServerState();
-        ChaosRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.DefenseEnabled = enableDefense;
 
         // 1. 정상 배차 생성 (ORD-5001 / AMR-01)
         var createRes = await _client.PostAsJsonAsync("/api/v1/orders",
@@ -42,7 +42,7 @@ public class Ex003Runner
         if (delRes.StatusCode == HttpStatusCode.Conflict)
         {
             var errBody = await delRes.Content.ReadAsStringAsync();
-            await ChaosRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
+            await SceneRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
                 $"409 Conflict 감지 → 강제 취소 중단 및 '하역 버퍼 회송(Return-to-Buffer)' 절차로 전환",
                 "RECOVERED",
                 $"WMS Fallback Triggered:\n{errBody}");

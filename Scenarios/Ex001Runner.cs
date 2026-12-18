@@ -9,7 +9,7 @@ namespace MiniROP.Scenarios;
 // =========================================================================
 public class Ex001Runner
 {
-    private readonly HttpClient _client = new(new ChaosHttpHandler())
+    private readonly HttpClient _client = new(new SceneHttpHandler())
     {
         BaseAddress = new Uri("http://localhost:5000"),
         Timeout = Timeout.InfiniteTimeSpan
@@ -17,10 +17,10 @@ public class Ex001Runner
 
     public async Task RunAsync(RopServer server, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         server.ResetServerState();
-        ChaosRuntime.DefenseEnabled = enableDefense;
-        ChaosRuntime.DropNextResponse = true;
+        SceneRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.DropNextResponse = true;
 
         var txKey = $"tx-{Guid.NewGuid().ToString()[..8]}";
         var payload = new OrderRequest("PLT-772", "DOCK-A", "LINE-03");
@@ -40,7 +40,7 @@ public class Ex001Runner
             }
             catch (TaskCanceledException)
             {
-                await ChaosRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
+                await SceneRuntime.LogAsync("SlotA", "SlotA", "INTERNAL",
                     $"응답 타임아웃 감지 → 동일 Idempotency-Key({txKey})로 자동 재전송(Retry #{attempt})",
                     "WARN", "Client Retry Policy Triggered");
             }

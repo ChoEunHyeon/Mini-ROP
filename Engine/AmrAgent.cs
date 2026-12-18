@@ -62,14 +62,14 @@ public class AmrAgent : IAsyncDisposable
         {
             if (enableLwt)
             {
-                await ChaosRuntime.LogAsync("SlotD", "Broker", "MQTT-CONNECT",
+                await SceneRuntime.LogAsync("SlotD", "Broker", "MQTT-CONNECT",
                     $"[{RobotId} 접속] 브로커에 LWT 유언장(CONNECTIONBROKEN) 사전 등록 완료",
                     "OK",
                     $"Topic: {ConnectionTopic}\nWill QoS: 1 (AtLeastOnce)\nWill Payload: {{\"RobotId\":\"{RobotId}\",\"ConnectionState\":\"CONNECTIONBROKEN\"}}");
             }
             else
             {
-                await ChaosRuntime.LogAsync("SlotD", "Broker", "MQTT-CONNECT",
+                await SceneRuntime.LogAsync("SlotD", "Broker", "MQTT-CONNECT",
                     $"[{RobotId} 접속] LWT(유언장) 미설정 상태로 브로커 연결",
                     "WARN",
                     "Will Message: (None) → 로봇 돌연사 시 브로커가 ROP에 알림을 보내지 않음");
@@ -80,7 +80,7 @@ public class AmrAgent : IAsyncDisposable
     // 배터리 단락 돌연사 재현 (정상 유언장 해제 없이 연결이 끊겨 브로커 LWT가 즉시 발동됨)
     public async Task SimulatePowerLossAsync()
     {
-        await ChaosRuntime.LogAsync("SlotD", "SlotD", "HARDWARE",
+        await SceneRuntime.LogAsync("SlotD", "SlotD", "HARDWARE",
             $"⚡ [{RobotId} 돌연사] 교차로({CurrentNode}) 위에서 배터리 전원 단락! (TCP 소켓 비정상 끊김)",
             "DROPPED",
             $"RobotId: {RobotId}\nOccupiedNode: {CurrentNode}\nSocket Action: Abrupt Close without Clean Disconnect");
@@ -101,10 +101,10 @@ public class AmrAgent : IAsyncDisposable
         var order = JsonSerializer.Deserialize<Vda5050OrderMessage>(json)!;
 
         // 1. [방어 ON] 동일 OrderId에서 이미 처리한 번호 이하(<=)가 들어오면 즉시 폐기
-        if (ChaosRuntime.DefenseEnabled && order.OrderId == CurrentOrderId && order.OrderUpdateId <= CurrentUpdateId)
+        if (SceneRuntime.DefenseEnabled && order.OrderId == CurrentOrderId && order.OrderUpdateId <= CurrentUpdateId)
         {
             RejectedStaleCount++;
-            await ChaosRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+            await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
                 $"[{RobotId} 구버전 폐기] 수신 updateId({order.OrderUpdateId}) <= 현재 updateId({CurrentUpdateId}) → 경로 덮어쓰기 차단!",
                 "BLOCKED",
                 $"Rule: Monotonic orderUpdateId Check\nCurrentNode: {CurrentNode} (주행 유지)\nIgnored BaseNodes: [{string.Join(" → ", order.BaseNodes)}]");
@@ -121,7 +121,7 @@ public class AmrAgent : IAsyncDisposable
             CurrentUpdateId = order.OrderUpdateId;
             CurrentNode = order.BaseNodes[0];
 
-            await ChaosRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+            await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
                 $"⚠️ [{RobotId} 역주행 사고] 구버전(updateId:{order.OrderUpdateId}) 무검증 덮어쓰기 → {prevNode}에서 {CurrentNode}로 급제동·역주행!",
                 "DROPPED",
                 $"Overwrite Bug!\nRobot was at {prevNode}, forced back to [{string.Join(" → ", order.BaseNodes)}]");
@@ -143,7 +143,7 @@ public class AmrAgent : IAsyncDisposable
                 CurrentOrderId = order.OrderId;
                 CurrentUpdateId = order.OrderUpdateId;
 
-                await ChaosRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+                await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
                     $"🚨 [{RobotId} 비상 정지] 승강기 도어 충돌 감지로 문턱 위 급정지(E-STOP) — {targetNode} 탑승 실패!",
                     "DROPPED",
                     $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode} (Sill Threshold)\nFailedTarget: {targetNode}");
@@ -158,7 +158,7 @@ public class AmrAgent : IAsyncDisposable
         CurrentUpdateId = order.OrderUpdateId;
         CurrentNode = order.BaseNodes[^1];
 
-        await ChaosRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+        await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
             $"[{RobotId} 주행 갱신] updateId: {CurrentUpdateId} 승인 → [{string.Join(" → ", order.BaseNodes)}] 이동 완료 (현재: {CurrentNode})",
             "OK",
             $"Active OrderId: {CurrentOrderId}\nOrderUpdateId: {CurrentUpdateId}\nReached Node: {CurrentNode}");

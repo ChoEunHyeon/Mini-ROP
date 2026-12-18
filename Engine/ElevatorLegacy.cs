@@ -80,7 +80,7 @@ public class ElevatorLegacy : IAsyncDisposable
         if (IsHoldLocked)
         {
             AutoClosePreventedCount++;
-            await ChaosRuntime.LogAsync("SlotC", "SlotC", "INTERLOCK",
+            await SceneRuntime.LogAsync("SlotC", "SlotC", "INTERLOCK",
                 $"[{ElevatorId} 자동 닫힘 차단] 기본 3초 타이머가 경과했으나 HOLD_OPEN 잠금 활성화 중 → 도어 상시 개방 유지!",
                 "BLOCKED",
                 $"ElevatorId: {ElevatorId}\nHoldOpenLock: TRUE\nCrossingRobot: {crossingRobotId}\nAction: Auto-Close Suppressed (Safe to Board)");
@@ -92,7 +92,7 @@ public class ElevatorLegacy : IAsyncDisposable
         DoorCollisionIncident = true;
         DoorState = "JAMMED_ON_ROBOT";
 
-        await ChaosRuntime.LogAsync("SlotC", "SlotC", "FACILITY",
+        await SceneRuntime.LogAsync("SlotC", "SlotC", "FACILITY",
             $"⚡ [{ElevatorId} 도어 충돌 사고] 승객용 자동 닫힘(3초) 만료 → 문턱 통과 중인 {crossingRobotId}에 도어 닫힘·끼임 발생!",
             "DROPPED",
             $"ElevatorId: {ElevatorId}\nHoldOpenLock: FALSE\nIncident: Door closed while {crossingRobotId} was straddling the sill!");

@@ -4,9 +4,9 @@ public class Ex004Runner
 {
     public async Task<Ex004Result> RunAsync(RopServer server, bool enableDefense)
     {
-        ChaosRuntime.Reset();
+        SceneRuntime.Reset();
         server.ResetServerState();
-        ChaosRuntime.DefenseEnabled = enableDefense;
+        SceneRuntime.DefenseEnabled = enableDefense;
 
         // ROP 서버(server.Mqtt)는 이미 상시 구동 중이므로, 테스트할 현장 로봇(Slot D)만 브로커에 투입
         await using var amr01 = new AmrAgent("AMR-01");
