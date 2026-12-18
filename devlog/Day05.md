@@ -63,7 +63,7 @@ flowchart TB
         SlotB ==>|"1. 대기점 이동(updateId:1) &<br/>승강기 HOLD_OPEN 발행"| Broker
         Broker ==>|"2. 도어 상시 개방 잠금"| SlotC
         SlotC -.->|"3. HELD_OPEN_LOCKED 보고"| Broker
-        Broker ==>|"4. 내부 진입 연장(updateId:2)<br/>& N3_CABIN 안착 검증 후 5F 이동"| SlotD
+        Broker ==>|"4. 진입 연장(updateId:2)<br/>& 안착 검증 및 이동"| SlotD
     end
 
     style Guard fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
@@ -135,9 +135,9 @@ flowchart TB
         SlotB ~~~ Broker
         Broker ~~~ SlotD
 
-        SlotB ==>|"1. POST /calls (1F 호출 + Callback 등록)<br/>→ 202 Accepted 응답"| SlotC
-        SlotC -.->|"2. 역방향 HTTP Webhook 콜백<br/>(1F 도착 & HELD_OPEN)"| SlotB
-        SlotB ==>|"3. VDA 5050 탑승 구간 연장<br/>(updateId:2, N2_WAIT→N3_CABIN)"| Broker
+        SlotB ==>|"1. POST /calls<br/>(1F 호출 + Callback 등록)<br/>→ 202 Accepted 응답"| SlotC
+        SlotC -.->|"2. 역방향 Webhook 콜백<br/>(1F 도착 & HELD_OPEN)"| SlotB
+        SlotB ==>|"3. VDA 5050 탑승 구간 연장<br/>(N2_WAIT→N3_CABIN)"| Broker
         Broker ==>|"4. 케이지 내부 안전 진입"| SlotD
     end
 
