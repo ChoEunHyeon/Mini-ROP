@@ -19,6 +19,7 @@ public class RopServer
 
     public int MaxRequestsPerWindow { get; set; } = 3;
     public int RetryAfterSeconds { get; set; } = 2;
+    public int WebhookReceivedCount { get; private set; } = 0; //  EMS 웹훅 수신 카운터
 
     // 로직 재시작, 초기화 위함
     public void ResetServerState()
@@ -26,7 +27,7 @@ public class RopServer
         _idempotencyCache.Clear();
         _orderStates.Clear();
         Mqtt.ResetTrafficState(); // 교차로 Lock 초기화 추가
-
+        WebhookReceivedCount = 0; // 웹훅 카운터 초기화
         lock (_rateLimitLock)
         {
             _windowRequestCount = 0;
@@ -175,6 +176,22 @@ public class RopServer
 
             _orderStates[orderId] = "CANCELED";
             return Results.Ok(new { orderId, currentState = "CANCELED" });
+        });
+
+
+        // =====================================================================
+        // [Day 5 / EX-007] 신축 승강기 EMS(:5002) 도착 이벤트를 수신하는 Webhook 엔드포인트
+        // =====================================================================
+        _ropApp.MapPost("/api/v1/webhooks/elevator", async (EmsWebhookPayload payload) =>
+        {
+            WebhookReceivedCount++;
+
+            await ChaosRuntime.LogAsync("SlotB", "SlotB", "WEBHOOK-ACK",
+                $"[Webhook 수신 완료] {payload.ElevatorId} {payload.Floor} 도착 (도어: {payload.DoorState}) → 200 OK 응답 반환",
+                "RECOVERED",
+                $"HTTP 200 OK\nEventType: {payload.EventType}\nFloor: {payload.Floor}\nDoorState: {payload.DoorState}\nHoldLocked: {payload.IsHoldLocked}");
+
+            return Results.Ok(new { received = true, elevatorId = payload.ElevatorId, floor = payload.Floor });
         });
 
         await _ropApp.StartAsync();

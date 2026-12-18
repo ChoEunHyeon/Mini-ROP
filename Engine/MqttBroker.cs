@@ -26,6 +26,10 @@ public record Ex004Result(bool ReverseDriveIncident, int RejectedStaleCount);
 public record Vda5050ConnectionMessage(string RobotId, string ConnectionState);
 public record Ex005Result(bool DeadlockOccurred, int LwtDetectedCount, bool ReroutedViaBypass);
 
+public record ElevatorCommandMessage(string ElevatorId, string Command, string TargetFloor);
+public record ElevatorStateMessage(string ElevatorId, string CurrentFloor, string DoorState, bool IsHoldLocked, string? ErrorCode = null);
+public record Ex006Result(bool DoorCollisionIncident, int AutoClosePreventedCount, bool ReachedTargetFloor);
+
 public class MqttBroker
 {
     public const int BrokerPort = 21883; 

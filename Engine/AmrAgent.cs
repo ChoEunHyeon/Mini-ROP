@@ -24,6 +24,9 @@ public class AmrAgent : IAsyncDisposable
     public bool ReverseDriveIncident { get; private set; }
     public int RejectedStaleCount { get; private set; }
 
+    //  문턱 지연 주입 훅
+    public Func<string, Task<bool>>? OnBeforeNodeArrivalAsync { get; set; }
+
     public AmrAgent(string robotId)
     {
         RobotId = robotId;
@@ -125,6 +128,29 @@ public class AmrAgent : IAsyncDisposable
 
             await ReportStateAsync($"REVERSE_JERK_TO_{CurrentNode}", "REVERSE_COLLISION_RISK");
             return;
+        }
+
+        // 목적지 노드 진입 직전 문턱 단차 지연 및 설비 충돌 여부 검사
+        string targetNode = order.BaseNodes[^1];
+        if (OnBeforeNodeArrivalAsync != null)
+        {
+            if (order.BaseNodes.Length >= 2)
+                CurrentNode = order.BaseNodes[^2]; // 문턱 직전 대기 노드까지 접근한 상태
+
+            bool canArrive = await OnBeforeNodeArrivalAsync(targetNode);
+            if (!canArrive)
+            {
+                CurrentOrderId = order.OrderId;
+                CurrentUpdateId = order.OrderUpdateId;
+
+                await ChaosRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+                    $"🚨 [{RobotId} 비상 정지] 승강기 도어 충돌 감지로 문턱 위 급정지(E-STOP) — {targetNode} 탑승 실패!",
+                    "DROPPED",
+                    $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode} (Sill Threshold)\nFailedTarget: {targetNode}");
+
+                await ReportStateAsync("E_STOP_THRESHOLD_JAM", "DOOR_COLLISION_ABORT");
+                return;
+            }
         }
 
         // 3. 정상 신규 오더 또는 주행 구간(Base) 연장

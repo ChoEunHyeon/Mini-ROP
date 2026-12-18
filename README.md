@@ -4,3 +4,4 @@
 | **Day 2** | `429 Rate Limit` 미들웨어 폭주 차단 & `409 Conflict` 적재 로봇 취소 방어 | [Day 2 문서 보기](./devlog/Day02.md) | [`v0.2-day2` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.2-day2) |
 | **Day 3** | `Mqtt QoS 1 중복 수신` VDA5050 기반 로봇 역주행 방지 | [Day 3 문서 보기](./devlog/Day03.md) | [`v0.3-day3` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.3-day3) |
 | **Day 4** | `Mqtt LWT 메시지 등록, 수신` 노드 점유 AMR1 파워 단절 & AMR2 대체 경로 마련 | [Day 4 문서 보기](./devlog/Day04.md) | [`v0.4-day4` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.4-day4) |
+| **Day 5** | `Elevator 문닫힘 & 충돌` Legacy 엘리베이터 아답터(MQTT) & EMS (REST,WebHook) | [Day 5 문서 보기](./devlog/Day05.md) | [`v0.5-day5` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.5-day5) |
