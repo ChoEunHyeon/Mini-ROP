@@ -144,7 +144,7 @@ public class AmrAgent : IAsyncDisposable
                 CurrentUpdateId = order.OrderUpdateId;
 
                 await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
-                    $"🚨 [{RobotId} 비상 정지] 승강기 도어 충돌 감지로 문턱 위 급정지(E-STOP) — {targetNode} 탑승 실패!",
+                    $"🚨 [{RobotId} 비상 정지] 충돌 감지로 급정지(E-STOP) — {targetNode} 이동 실패!",
                     "DROPPED",
                     $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode} (Sill Threshold)\nFailedTarget: {targetNode}");
 

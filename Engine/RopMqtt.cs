@@ -19,6 +19,8 @@ public class RopMqtt : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _faultIsolatedNodes = new();
     private readonly ConcurrentDictionary<string, string> _lastRobotNodes = new();
 
+    private TaskCompletionSource<SpeedGateStateMessage>? _gateAckWaiter; // 스피드게이트 응답 UI 동기화용
+    public bool TailgatingAlertRaised { get; private set; }
 
     public int LwtDetectedCount { get; private set; }
 
@@ -33,20 +35,24 @@ public class RopMqtt : IAsyncDisposable
         _faultIsolatedNodes.Clear();
         _lastRobotNodes.Clear();
         LwtDetectedCount = 0;
+        TailgatingAlertRaised = false;
     }
 
     // 다른 로봇 이동 불가능하도록 노드 잠금
     public void LockNode(string nodeId, string robotId) => _nodeLocks[nodeId] = robotId;
 
+    #region UI Task Sync  
     // UI 지연 해결을 위함
     public void PrepareLwtWaiter()
         => _lwtAckWaiter = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
     public void PrepareElevatorWaiter()
         => _elevatorAckWaiter = new TaskCompletionSource<ElevatorStateMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-
+    public void PrepareGateWaiter()
+        => _gateAckWaiter = new TaskCompletionSource<SpeedGateStateMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task WaitForLwtAsync() => _lwtAckWaiter?.Task ?? Task.CompletedTask;
     public Task WaitForElevatorStateAsync() => _elevatorAckWaiter?.Task ?? Task.CompletedTask;
+    public Task WaitForGateStateAsync() => _gateAckWaiter?.Task ?? Task.CompletedTask;
+    #endregion
 
     public async Task ConnectAsync()
     {
@@ -59,6 +65,7 @@ public class RopMqtt : IAsyncDisposable
         await _client.SubscribeAsync("vda5050/v2/agv/+/state", MqttQualityOfServiceLevel.AtLeastOnce);
         await _client.SubscribeAsync("vda5050/v2/agv/+/connection", MqttQualityOfServiceLevel.AtLeastOnce);
         await _client.SubscribeAsync("facility/v1/elevator/+/state", MqttQualityOfServiceLevel.AtLeastOnce);
+        await _client.SubscribeAsync("facility/v1/gate/+/state", MqttQualityOfServiceLevel.AtLeastOnce); 
     }
 
     public async Task SendOrderAsync(string robotId, Vda5050OrderMessage order, string logSummary, string logTag = "OK")
@@ -129,6 +136,52 @@ public class RopMqtt : IAsyncDisposable
             logTag: "RECOVERED");
     }
 
+    // [EX-008] Slot C 스피드게이트 제어 명령 발행 및 상태 응답 대기
+    public async Task<SpeedGateStateMessage> SendGateCommandAsync(
+        string gateId, SpeedGateCommandMessage cmd, string logSummary, string logTag = "OK")
+    {
+        _gateAckWaiter = new TaskCompletionSource<SpeedGateStateMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        string topic = $"facility/v1/gate/{gateId}/cmd";
+        var json = JsonSerializer.Serialize(cmd, new JsonSerializerOptions { WriteIndented = true });
+
+        await SceneRuntime.LogAsync("SlotB", "SlotC", "MQTT",
+            logSummary, logTag,
+            $"Broker: tcp://127.0.0.1:{MqttBroker.BrokerPort}\nTopic: {topic}\n\n{json}");
+
+        var msg = new MqttApplicationMessageBuilder()
+            .WithTopic(topic)
+            .WithPayload(json)
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        await _client.PublishAsync(msg);
+        return await _gateAckWaiter.Task;
+    }
+
+    // [EX-008] 로봇 게이트 통과 안착 검증 후 플랩 닫기 & IR 통과 객체 수 대조(무단 동반 통과 감사)
+    public async Task VerifyGateClearedAndAuditSecurityAsync(
+        string robotId, string requiredSecureNode, string gateId)
+    {
+        _lastRobotNodes.TryGetValue(robotId, out var currentNode);
+        if (currentNode != requiredSecureNode) return;
+
+        var finalGateState = await SendGateCommandAsync(
+            gateId,
+            new SpeedGateCommandMessage(gateId, "CLOSE_RELEASE", robotId),
+            logSummary: $"[통과 완료: {robotId} == {requiredSecureNode}] 게이트 홀드 해제 및 플랩 폐쇄 지시");
+
+        // 로봇 1대 세션 동안 IR 센서에 2명 이상 감지되었으면 물리 충돌은 막되 보안 관제실에 즉시 경보 발송
+        if (finalGateState.IrPassCount > 1)
+        {
+            TailgatingAlertRaised = true;
+            await SceneRuntime.LogAsync("SlotB", "SlotA", "SECURITY-AUDIT",
+                $"🚨 [보안 경보 발령] {gateId} 로봇 통과 세션 중 초과 인원 감지(IR 통과: {finalGateState.IrPassCount}명 / 인가: 1대) → 보안실 CCTV 확인 요청!",
+                "RECOVERED",
+                $"Event: TAILGATING_SECURITY_ALERT\nGateId: {gateId}\nAuthorizedEntity: {robotId} (Expected Count: 1)\nActualIrPassCount: {finalGateState.IrPassCount} (Unauthorized Pedestrian Detected)");
+        }
+    }
+
     // 후속 로봇 배차 시 교차로 점유/고장 상태를 확인해 대기 또는 우회 경로 하달
     public async Task<(bool DeadlockOccurred, bool Rerouted)> DispatchWithTrafficControlAsync(
         string robotId, string orderId, string[] primaryPath, string[] bypassPath)
@@ -173,6 +226,10 @@ public class RopMqtt : IAsyncDisposable
     private Task OnMqttMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {
         string topic = e.ApplicationMessage.Topic;
+
+        if (topic.StartsWith("facility/v1/gate/")) 
+            return OnGateStateReceivedAsync(e);
+
         if (topic.StartsWith("facility/v1/elevator/"))
             return OnElevatorStateReceivedAsync(e);
 
@@ -181,6 +238,28 @@ public class RopMqtt : IAsyncDisposable
 
         return OnRobotStateReceivedAsync(e);
     }
+
+
+    #region Speed Gate Event Handler
+    // OnElevatorStateReceivedAsync 바로 아래에 추가
+    private async Task OnGateStateReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
+    {
+        var json = e.ApplicationMessage.ConvertPayloadToString() ?? "";
+        var state = JsonSerializer.Deserialize<SpeedGateStateMessage>(json)!;
+
+        string tag = state.ErrorCode != null ? "DROPPED"
+            : !state.IsRobotSessionHold && state.FlapState == "OPEN_SINGLE_PULSE" ? "WARN"
+            : "OK";
+
+        await SceneRuntime.LogAsync("SlotC", "SlotB", "MQTT",
+            $"GATE STATE 수신 ({state.GateId} | 플랩: {state.FlapState}, 로봇세션잠금: {state.IsRobotSessionHold}, IR통과수: {state.IrPassCount})",
+            tag,
+            $"Topic: {e.ApplicationMessage.Topic}\nPayload:\n{json}");
+
+        _gateAckWaiter?.TrySetResult(state);
+    }
+    #endregion
+
     #region Elevator Event Handler
     private async Task OnElevatorStateReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {

@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private readonly Ex005Runner _ex005Runner = new();
     private readonly Ex006Runner _ex006Runner = new();
     private readonly Ex007Runner _ex007Runner = new();
+    private readonly Ex008Runner _ex008Runner = new();
+
     public MainWindow()
     {
         InitializeComponent();
@@ -102,6 +104,11 @@ public partial class MainWindow : Window
                 BtnOff.Content = "1. 방어 OFF (202 조기 진입 사고)";
                 BtnOn.Content = "2. 방어 ON (Webhook 이벤트 탑승)";
                 ResultText.Text = "[EX-007] 승강기 EMS 서버(:5002)의 REST 202 Accepted 비동기 응답과 도착 Webhook 콜백(:5000) 기반 탑승 제어 검증";
+                break;
+            case 7:
+                BtnOff.Content = "1. 방어 OFF (새치기 플랩 충돌)";
+                BtnOn.Content = "2. 방어 ON (세션 홀드 & 보안 감사)";
+                ResultText.Text = "[EX-008] 보행자 새치기로 스피드게이트 IR 1회권이 소진될 때의 플랩 충돌 방어 및 무단 동반 통과(Tailgating) 보안 경보를 검증하세요.";
                 break;
         }
     }
@@ -200,6 +207,14 @@ public partial class MainWindow : Window
                     isSuccess: !res.ClosedDoorCollision && res.WebhookReceivedCount >= 2 && res.ReachedTargetFloor,
                     failMsg: "[방어 OFF 결과] HTTP 202 Accepted를 도착 완료로 오판해 조기 진입 → 승강기가 8F에서 내려오는 중 닫힌 1F 도어 앞 급정지 사고 발생!",
                     passMsg: $"[방어 ON 결과] REST 202 비동기 대기(N2_WAIT 홀딩) + EMS Webhook 콜백 {res.WebhookReceivedCount}건 수신 연동 → MQTT VDA 5050 탑승 및 5F 이송 완료!");
+            }
+            else if (scenarioIdx == 7)
+            {
+                var res = await _ex008Runner.RunAsync(_rop, enableDefense);
+                SetKpiResult(
+                    isSuccess: !res.FlapCollisionIncident && res.AutoSlamPreventedCount > 0 && res.TailgatingAlertRaised,
+                    failMsg: "[방어 OFF 결과] 일반 1회 열림(OPEN_ONCE) 중 선행 보행자 새치기로 IR 1회권 조기 소진 → 유리 플랩 즉시 닫힘 발동으로 후속 로봇 정면충돌 사고 발생!",
+                    passMsg: $"[방어 ON 결과] 로봇 통과 세션(ROBOT_PASS_HOLD)으로 플랩 급폐쇄 {res.AutoSlamPreventedCount}회 차단 + 통과 후 IR 카운트(2명) 감사로 무단 통과 보안 경보 발령 완료!");
             }
         }
         finally

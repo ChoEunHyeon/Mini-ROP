@@ -43,6 +43,7 @@
                         <ComboBoxItem Content="[Day 4 / EX-005] 로봇 돌연사(전원 차단) &amp; MQTT LWT 데드락 해제" />
                         <ComboBoxItem Content="[Day 5 / EX-006] 빌딩 구형 엘리베이터(Mqtt) 연동 &amp; 문닫힘 이동 방어" />
                         <ComboBoxItem Content="[Day 5 / EX-007] 빌딩 신형 엘리베이터(Rest,WebHook) 연동 &amp; 문닫힘 이동 방어" />
+                        <ComboBoxItem Content="[Day 6 / EX-008] 스피드게이트 보행자 새치기 충돌 &amp; 무단 통과(Tailgating) 방어" />
                     </ComboBox>
 
                     <TextBlock x:Name="ServerStatusText"

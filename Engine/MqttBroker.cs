@@ -30,6 +30,10 @@ public record ElevatorCommandMessage(string ElevatorId, string Command, string T
 public record ElevatorStateMessage(string ElevatorId, string CurrentFloor, string DoorState, bool IsHoldLocked, string? ErrorCode = null);
 public record Ex006Result(bool DoorCollisionIncident, int AutoClosePreventedCount, bool ReachedTargetFloor);
 
+public record SpeedGateCommandMessage(string GateId, string Command, string SessionRobotId);
+public record SpeedGateStateMessage(string GateId, string FlapState, bool IsRobotSessionHold, int IrPassCount, string? ErrorCode = null);
+public record Ex008Result(bool FlapCollisionIncident, int AutoSlamPreventedCount, bool TailgatingAlertRaised);
+
 public class MqttBroker
 {
     public const int BrokerPort = 21883; 
