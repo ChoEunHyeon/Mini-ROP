@@ -60,10 +60,10 @@ flowchart TB
         SlotB ~~~ Broker
         Broker ~~~ BottomSlots
 
-        SlotB ==>|"1. 대기선 이동(updateId:1) &<br/>ROBOT_PASS_HOLD 발행"| Broker
-        Broker ==>|"2. 플랩 개방 고정 & IR 감사 시작"| SlotC
-        SlotC -.->|"3. HELD_FOR_ROBOT_SESSION 보고"| Broker
-        Broker ==>|"4. 통과 연장(updateId:2) &<br/>폐쇄 후 IR 초과(2명) 보안 경보"| SlotD
+        SlotB ==>|"1. 대기선 이동(updateId:1)<br/>ROBOT_PASS_HOLD 발행"| Broker
+        Broker ==>|"2. 플랩 개방 고정 <br/>IR 카운트 시작"| SlotC
+        SlotC -.->|"3. HELD_FOR_ROBOT"| Broker
+        Broker ==>|"4. 통과 연장(updateId:2) <br/>폐쇄 후 IR 초과 보안 경보"| SlotD
     end
 
     style Guard fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
