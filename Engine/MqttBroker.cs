@@ -11,7 +11,8 @@ public record Vda5050OrderMessage(
     string OrderId,
     int OrderUpdateId,
     string[] BaseNodes,
-    bool IsSimulatedDelayedDup = false);
+    bool IsSimulatedDelayedDup = false,
+    double MaxSpeedMps = 1.2);
 
 public record Vda5050StateMessage(
     string OrderId,
@@ -33,6 +34,9 @@ public record Ex006Result(bool DoorCollisionIncident, int AutoClosePreventedCoun
 public record SpeedGateCommandMessage(string GateId, string Command, string SessionRobotId);
 public record SpeedGateStateMessage(string GateId, string FlapState, bool IsRobotSessionHold, int IrPassCount, string? ErrorCode = null);
 public record Ex008Result(bool FlapCollisionIncident, int AutoSlamPreventedCount, bool TailgatingAlertRaised);
+
+public record CctvVisionMessage(string CameraId, string ZoneId, string ZoneStatus, int FrameAgeMs, int TtlLimitMs);
+public record Ex009Result(bool BlindCornerIncident, int StaleFrameRejectedCount, bool FailSafeCreepApplied);
 
 public class MqttBroker
 {

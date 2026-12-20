@@ -20,6 +20,12 @@ public class RopMqtt : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _lastRobotNodes = new();
 
     private TaskCompletionSource<SpeedGateStateMessage>? _gateAckWaiter; // 스피드게이트 응답 UI 동기화용
+    private TaskCompletionSource<CctvVisionMessage>? _cctvAckWaiter; // [EX-009] CCTV 비전 패킷 대기용
+    private CctvVisionMessage? _lastCctvVision;
+
+    public int StaleFrameRejectedCount { get; private set; }
+    public bool FailSafeCreepApplied { get; private set; }
+
     public bool TailgatingAlertRaised { get; private set; }
 
     public int LwtDetectedCount { get; private set; }
@@ -36,6 +42,9 @@ public class RopMqtt : IAsyncDisposable
         _lastRobotNodes.Clear();
         LwtDetectedCount = 0;
         TailgatingAlertRaised = false;
+        _lastCctvVision = null;
+        StaleFrameRejectedCount = 0;
+        FailSafeCreepApplied = false;
     }
 
     // 다른 로봇 이동 불가능하도록 노드 잠금
@@ -49,6 +58,9 @@ public class RopMqtt : IAsyncDisposable
         => _elevatorAckWaiter = new TaskCompletionSource<ElevatorStateMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
     public void PrepareGateWaiter()
         => _gateAckWaiter = new TaskCompletionSource<SpeedGateStateMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    public void PrepareCctvWaiter()
+        => _cctvAckWaiter = new TaskCompletionSource<CctvVisionMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task WaitForCctvVisionAsync() => _cctvAckWaiter?.Task ?? Task.CompletedTask;
     public Task WaitForLwtAsync() => _lwtAckWaiter?.Task ?? Task.CompletedTask;
     public Task WaitForElevatorStateAsync() => _elevatorAckWaiter?.Task ?? Task.CompletedTask;
     public Task WaitForGateStateAsync() => _gateAckWaiter?.Task ?? Task.CompletedTask;
@@ -65,7 +77,8 @@ public class RopMqtt : IAsyncDisposable
         await _client.SubscribeAsync("vda5050/v2/agv/+/state", MqttQualityOfServiceLevel.AtLeastOnce);
         await _client.SubscribeAsync("vda5050/v2/agv/+/connection", MqttQualityOfServiceLevel.AtLeastOnce);
         await _client.SubscribeAsync("facility/v1/elevator/+/state", MqttQualityOfServiceLevel.AtLeastOnce);
-        await _client.SubscribeAsync("facility/v1/gate/+/state", MqttQualityOfServiceLevel.AtLeastOnce); 
+        await _client.SubscribeAsync("facility/v1/gate/+/state", MqttQualityOfServiceLevel.AtLeastOnce);
+        await _client.SubscribeAsync("facility/v1/cctv/+/vision", MqttQualityOfServiceLevel.AtLeastOnce);
     }
 
     public async Task SendOrderAsync(string robotId, Vda5050OrderMessage order, string logSummary, string logTag = "OK")
@@ -182,6 +195,41 @@ public class RopMqtt : IAsyncDisposable
         }
     }
 
+    // [EX-009] 사각지대 CCTV 프레임 신선도(TTL) 검증 및 Fail-Safe 서행(0.3m/s) 감속 배차
+    public async Task DispatchBlindCornerWithVisionGuardAsync(
+        string robotId, string orderId, int updateId, string[] cornerPath, bool enableTtlGuard)
+    {
+        var vision = _lastCctvVision;
+
+        // 1. [방어 ON] 프레임 경과 시간(FrameAgeMs)이 허용 TTL(1000ms)을 초과하면 과거 데이터로 간주하고 폐기!
+        if (enableTtlGuard && vision != null && vision.FrameAgeMs > vision.TtlLimitMs)
+        {
+            StaleFrameRejectedCount++;
+            FailSafeCreepApplied = true;
+
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "TTL-GUARD",
+                $"[Stale Frame 폐기] {vision.CameraId} 추론 지연({vision.FrameAgeMs}ms > TTL {vision.TtlLimitMs}ms) → '{vision.ZoneStatus}' 불신 및 서행(0.3m/s) 전환!",
+                "BLOCKED",
+                $"CameraId: {vision.CameraId}\nReportedStatus: {vision.ZoneStatus} ( Untrusted! )\nFrameAge: {vision.FrameAgeMs} ms (Limit: {vision.TtlLimitMs} ms)\nFallback Policy: Degrade to 0.3 m/s Creep Mode (Onboard LiDAR Guard)");
+
+            await SendOrderAsync(robotId,
+                new Vda5050OrderMessage(orderId, updateId, cornerPath, MaxSpeedMps: 0.3),
+                logSummary: $"PUBLISH order (updateId: {updateId}, [Fail-Safe 서행 0.3m/s] {string.Join("→", cornerPath)} 주의 진입)",
+                logTag: "RECOVERED");
+            return;
+        }
+
+        // 2. [방어 OFF] 프레임 타임스탬프를 검사하지 않고 5.2초 전의 'ZONE_CLEAR'를 그대로 믿어 고속 진입 허가
+        await SceneRuntime.LogAsync("SlotB", "SlotB", "BUG",
+            $"⚠️ [과거 비전 무검증 신뢰] {vision?.FrameAgeMs ?? 0}ms 전 촬영된 '{vision?.ZoneStatus}' 패킷을 현재 상황으로 오판 → 감속 없이 1.2m/s 고속 진입!",
+            "WARN",
+            $"TTL Check: DISABLED\nBlindly trusted stale '{vision?.ZoneStatus}' frame ({vision?.FrameAgeMs} ms old).");
+
+        await SendOrderAsync(robotId,
+            new Vda5050OrderMessage(orderId, updateId, cornerPath, MaxSpeedMps: 1.2),
+            logSummary: $"PUBLISH order (updateId: {updateId}, [일반 고속 1.2m/s] {string.Join("→", cornerPath)} 감속 없이 진입)");
+    }
+
     // 후속 로봇 배차 시 교차로 점유/고장 상태를 확인해 대기 또는 우회 경로 하달
     public async Task<(bool DeadlockOccurred, bool Rerouted)> DispatchWithTrafficControlAsync(
         string robotId, string orderId, string[] primaryPath, string[] bypassPath)
@@ -227,7 +275,7 @@ public class RopMqtt : IAsyncDisposable
     {
         string topic = e.ApplicationMessage.Topic;
 
-        if (topic.StartsWith("facility/v1/gate/")) 
+        if (topic.StartsWith("facility/v1/gate/"))
             return OnGateStateReceivedAsync(e);
 
         if (topic.StartsWith("facility/v1/elevator/"))
@@ -236,12 +284,14 @@ public class RopMqtt : IAsyncDisposable
         if (e.ApplicationMessage.Topic.EndsWith("/connection"))
             return OnRobotConnectionReceivedAsync(e);
 
+        if (topic.StartsWith("facility/v1/cctv/"))
+            return OnCctvVisionReceivedAsync(e);
+
         return OnRobotStateReceivedAsync(e);
     }
 
 
     #region Speed Gate Event Handler
-    // OnElevatorStateReceivedAsync 바로 아래에 추가
     private async Task OnGateStateReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {
         var json = e.ApplicationMessage.ConvertPayloadToString() ?? "";
@@ -257,6 +307,25 @@ public class RopMqtt : IAsyncDisposable
             $"Topic: {e.ApplicationMessage.Topic}\nPayload:\n{json}");
 
         _gateAckWaiter?.TrySetResult(state);
+    }
+    #endregion
+
+
+    #region CCTV Event Handler
+    private async Task OnCctvVisionReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
+    {
+        var json = e.ApplicationMessage.ConvertPayloadToString() ?? "";
+        var vision = JsonSerializer.Deserialize<CctvVisionMessage>(json)!;
+        _lastCctvVision = vision;
+
+        string tag = vision.FrameAgeMs > vision.TtlLimitMs ? "WARN" : "OK";
+
+        await SceneRuntime.LogAsync("SlotC", "SlotB", "MQTT",
+            $"CCTV VISION 수신 ({vision.CameraId} | 판정: {vision.ZoneStatus}, 촬영경과: {vision.FrameAgeMs}ms / 허용TTL: {vision.TtlLimitMs}ms)",
+            tag,
+            $"Topic: {e.ApplicationMessage.Topic}\nPayload:\n{json}");
+
+        _cctvAckWaiter?.TrySetResult(vision);
     }
     #endregion
 

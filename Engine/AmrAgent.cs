@@ -19,6 +19,7 @@ public class AmrAgent : IAsyncDisposable
     public string CurrentOrderId { get; private set; } = "";
     public int CurrentUpdateId { get; private set; } = 0;
     public string CurrentNode { get; private set; } = "N1";
+    public double CurrentMaxSpeedMps { get; private set; } = 1.2;
 
     // 시나리오 결과 판정용 카운터
     public bool ReverseDriveIncident { get; private set; }
@@ -132,6 +133,8 @@ public class AmrAgent : IAsyncDisposable
 
         // 목적지 노드 진입 직전 문턱 단차 지연 및 설비 충돌 여부 검사
         string targetNode = order.BaseNodes[^1];
+        CurrentMaxSpeedMps = order.MaxSpeedMps;
+
         if (OnBeforeNodeArrivalAsync != null)
         {
             if (order.BaseNodes.Length >= 2)
@@ -144,9 +147,9 @@ public class AmrAgent : IAsyncDisposable
                 CurrentUpdateId = order.OrderUpdateId;
 
                 await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
-                    $"🚨 [{RobotId} 비상 정지] 충돌 감지로 급정지(E-STOP) — {targetNode} 이동 실패!",
+                    $"🚨 [{RobotId} 비상 정지] 설비/사각지대 충돌 위험 감지로 경계선 급정지(E-STOP) — {targetNode} 진입 실패!",
                     "DROPPED",
-                    $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode} (Sill Threshold)\nFailedTarget: {targetNode}");
+                    $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode}\nSpeedAtEntry: {CurrentMaxSpeedMps:0.0} m/s\nFailedTarget: {targetNode}");
 
                 await ReportStateAsync("E_STOP_THRESHOLD_JAM", "DOOR_COLLISION_ABORT");
                 return;
@@ -158,12 +161,16 @@ public class AmrAgent : IAsyncDisposable
         CurrentUpdateId = order.OrderUpdateId;
         CurrentNode = order.BaseNodes[^1];
 
-        await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
-            $"[{RobotId} 주행 갱신] updateId: {CurrentUpdateId} 승인 → [{string.Join(" → ", order.BaseNodes)}] 이동 완료 (현재: {CurrentNode})",
-            "OK",
-            $"Active OrderId: {CurrentOrderId}\nOrderUpdateId: {CurrentUpdateId}\nReached Node: {CurrentNode}");
+        string driveStatus = CurrentMaxSpeedMps < 1.0
+            ? $"MOVING_CREEP_{CurrentMaxSpeedMps:0.0}MPS"
+            : "MOVING_NORMAL";
 
-        await ReportStateAsync("MOVING_NORMAL");
+        await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+            $"[{RobotId} 주행 갱신] updateId: {CurrentUpdateId} ({CurrentMaxSpeedMps:0.0}m/s) → [{string.Join(" → ", order.BaseNodes)}] 이동 완료",
+            "OK",
+            $"Active OrderId: {CurrentOrderId}\nOrderUpdateId: {CurrentUpdateId}\nMaxSpeedMps: {CurrentMaxSpeedMps:0.0} m/s\nReached Node: {CurrentNode}");
+
+        await ReportStateAsync(driveStatus);
     }
 
     private async Task ReportStateAsync(string drivingStatus, string? errorCode = null)

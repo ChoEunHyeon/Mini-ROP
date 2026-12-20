@@ -44,6 +44,7 @@
                         <ComboBoxItem Content="[Day 5 / EX-006] 빌딩 구형 엘리베이터(Mqtt) 연동 &amp; 문닫힘 이동 방어" />
                         <ComboBoxItem Content="[Day 5 / EX-007] 빌딩 신형 엘리베이터(Rest,WebHook) 연동 &amp; 문닫힘 이동 방어" />
                         <ComboBoxItem Content="[Day 6 / EX-008] 스피드게이트 보행자 새치기 충돌 &amp; 무단 통과(Tailgating) 방어" />
+                        <ComboBoxItem Content="[Day 7 / EX-009] 사각지대 AI CCTV 추론 지연(TTL 만료) &amp; 서행(Fail-Safe) 방어" />
                     </ComboBox>
 
                     <TextBlock x:Name="ServerStatusText"
@@ -93,6 +94,7 @@
                         <ComboBoxItem Content="슬로우 모션 (0.8초)" />
                         <ComboBoxItem Content="수동 1스텝 (코드 분석)" />
                         <ComboBoxItem Content="실시간 (지연 없음)" />
+                        
                     </ComboBox>
 
                     <Button x:Name="BtnNextStep"

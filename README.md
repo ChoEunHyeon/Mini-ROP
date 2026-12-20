@@ -6,3 +6,4 @@
 | **Day 4** | `Mqtt LWT 메시지 등록, 수신` 노드 점유 AMR1 파워 단절 & AMR2 대체 경로 마련 | [Day 4 문서 보기](./devlog/Day04.md) | [`v0.4-day4` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.4-day4) |
 | **Day 5** | `Elevator 문닫힘 & 충돌` Legacy 엘리베이터 아답터(MQTT) & EMS (REST,WebHook) | [Day 5 문서 보기](./devlog/Day05.md) | [`v0.5-day5` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.5-day5) |
 | **Day 6** | `SpeedGate 새치기` SpeedGate 아답터(MQTT) Open Hold | [Day 6 문서 보기](./devlog/Day06.md) | [`v0.6-day6` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.6-day6) |
+| **Day 7** | `CCTV 지연 송신` CCTV 주변 노드 감속 | [Day 6 문서 보기](./devlog/Day07.md) | [`v0.7-day7` 트리](https://github.com/ChoEunHyeon/Mini-ROP/tree/v0.7-day7) |

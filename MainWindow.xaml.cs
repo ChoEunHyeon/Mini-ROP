@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly Ex006Runner _ex006Runner = new();
     private readonly Ex007Runner _ex007Runner = new();
     private readonly Ex008Runner _ex008Runner = new();
+    private readonly Ex009Runner _ex009Runner = new();
 
     public MainWindow()
     {
@@ -109,6 +110,11 @@ public partial class MainWindow : Window
                 BtnOff.Content = "1. 방어 OFF (새치기 플랩 충돌)";
                 BtnOn.Content = "2. 방어 ON (세션 홀드 & 보안 감사)";
                 ResultText.Text = "[EX-008] 보행자 새치기로 스피드게이트 IR 1회권이 소진될 때의 플랩 충돌 방어 및 무단 동반 통과(Tailgating) 보안 경보를 검증하세요.";
+                break;
+            case 8:
+                BtnOff.Content = "1. 방어 OFF (지연 영상 오판 충돌)";
+                BtnOn.Content = "2. 방어 ON (TTL 폐기 & 서행 전환)";
+                ResultText.Text = "[EX-009] 사각지대 AI CCTV의 추론 지연(5.2초 전 과거 프레임) 수신 시 TTL 신선도 검증 및 0.3m/s 서행(Fail-Safe) 제어를 검증하세요.";
                 break;
         }
     }
@@ -215,6 +221,14 @@ public partial class MainWindow : Window
                     isSuccess: !res.FlapCollisionIncident && res.AutoSlamPreventedCount > 0 && res.TailgatingAlertRaised,
                     failMsg: "[방어 OFF 결과] 일반 1회 열림(OPEN_ONCE) 중 선행 보행자 새치기로 IR 1회권 조기 소진 → 유리 플랩 즉시 닫힘 발동으로 후속 로봇 정면충돌 사고 발생!",
                     passMsg: $"[방어 ON 결과] 로봇 통과 세션(ROBOT_PASS_HOLD)으로 플랩 급폐쇄 {res.AutoSlamPreventedCount}회 차단 + 통과 후 IR 카운트(2명) 감사로 무단 통과 보안 경보 발령 완료!");
+            }
+            else if (scenarioIdx == 8)
+            {
+                var res = await _ex009Runner.RunAsync(_rop, enableDefense);
+                SetKpiResult(
+                    isSuccess: !res.BlindCornerIncident && res.StaleFrameRejectedCount > 0 && res.FailSafeCreepApplied,
+                    failMsg: "[방어 OFF 결과] 5.2초 지연된 과거 'ZONE_CLEAR' 영상을 무검증 신뢰해 1.2m/s 고속 코너 진입 → 사각지대 보행자와 급접근·비상정지 사고 발생!",
+                    passMsg: $"[방어 ON 결과] TTL(1.0초) 초과 Stale 프레임 {res.StaleFrameRejectedCount}건 폐기 + Fail-Safe 서행(0.3m/s) 감속 진입으로 사각지대 보행자 안전 회피 완료!");
             }
         }
         finally
