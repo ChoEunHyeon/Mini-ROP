@@ -63,7 +63,7 @@ flowchart TB
         SlotC -.->|"1. 지연 비전 패킷 발행<br/>(ZONE_CLEAR, Age: 5200ms)"| Broker
         Broker -.->|"2. Stale 비전 이벤트 전달"| SlotB
         SlotB ==>|"3. TTL 초과 폐기 & 서행 연장<br/>(updateId:2, MaxSpeed: 0.3m/s)"| Broker
-        Broker ==>|"4. 사각지대 코너 저속 안전 진입<br/>(N2_CORNER_WAIT→N3_BLIND_CORNER)"| SlotD
+        Broker ==>|"4. 사각지대 코너 저속 진입<br/>(N2_CORNER_WAIT→<br/>N3_BLIND_CORNER)"| SlotD
     end
 
     style Guard fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
