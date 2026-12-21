@@ -13,6 +13,7 @@ flowchart TB
         SlotD["Slot D: AmrAgent (현장 로봇)<br/>VDA 5050 orderUpdateId 검증<br/>Creep 서행(0.3m/s) · LWT 유언"]
     end
 
+```mermaid
     subgraph Runtime["중앙 이벤트 & 타이밍 동기화 버스 (SceneRuntime)"]
         Bus["PacketTrace 스트림 + 단조 시계 (MonotonicMs / SimElapsed)<br/>재생 모드 제어 (SlowMotion · SingleStep · Instant) & UI Dispatcher 마샬링"]
     end
@@ -32,3 +33,4 @@ flowchart TB
     style Bus fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
     style RnrUI fill:#1e293b,stroke:#10b981,stroke-width:2px,color:#e2e8f0
     style MapUI fill:#1e293b,stroke:#38bdf8,stroke-width:2px,color:#e2e8f0
+```
