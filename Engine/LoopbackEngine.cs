@@ -14,7 +14,8 @@ public record PacketTrace(
     string Protocol,
     string Summary,
     string StatusTag,
-    string RawDetail);
+    string RawDetail,
+    long MonotonicMs = 0); //NTP 시간 역행 영향을 받지 않는 단조 시계 경과값(ms)
 
 public record OrderRequest(string ItemId, string From, string To);
 public record OrderResponse(string OrderId, string AssignedRobot, string Status);

@@ -30,8 +30,10 @@ public static class SceneRuntime
     public static bool OrphanedCargoIncident { get; set; } = false;
 
     public static event Action<PacketTrace>? TraceAdded;
+    public static event Action? TracesCleared; // 시나리오 재실행 시 감사 창 동기 초기화용
     public static event Action<bool>? StepWaitingChanged;
-
+    
+    public static Func<PacketTrace, Task>? TraceHookAsync { get; set; } // 패킷 발생 시 애니메이션을 동기 실행하는 훅
     public static void Reset()
     {
         _seq = 0;
@@ -44,7 +46,11 @@ public static class SceneRuntime
         ReleaseAllPendingSteps();
         _pauseDepth = 0;
         _simClock.Restart();
-        Application.Current.Dispatcher.Invoke(() => Traces.Clear());
+        Application.Current.Dispatcher.Invoke(() =>
+        {
+            Traces.Clear();
+            TracesCleared?.Invoke();
+        });
     }
 
     public static void NextStep()
@@ -66,9 +72,10 @@ public static class SceneRuntime
     public static async Task LogAsync(string from, string to, string proto, string summary, string tag, string raw)
     {
         var item = new PacketTrace(
-            Interlocked.Increment(ref _seq),
-            DateTime.Now.ToString("HH:mm:ss.fff"),
-            from, to, proto, summary, tag, raw);
+                    Interlocked.Increment(ref _seq),
+                    DateTime.Now.ToString("HH:mm:ss.fff"),
+                    from, to, proto, summary, tag, raw,
+                    (long)SimElapsed.TotalMilliseconds); // UI 딜레이가 제외된 순수 시뮬레이션 단조 시각
 
         // UI 애니메이션 및 싱글스텝 대기 중에는 Rate Limit 시계를 일시정지
         if (Interlocked.Increment(ref _pauseDepth) == 1)
@@ -82,16 +89,31 @@ public static class SceneRuntime
                 TraceAdded?.Invoke(item);
             }, DispatcherPriority.Background);
 
+            static async Task RunMapHookSafeAsync(PacketTrace trace)
+            {
+                if (TraceHookAsync == null) return;
+                try { await TraceHookAsync(trace); }
+                catch (OperationCanceledException) { }
+            }
+
             if (Mode == ReplayMode.SlowMotion)
             {
-                await Task.Delay(SlowMotionDelayMs);
+                // 슬로우 모션 딜레이와 맵 이동 애니메이션이 모두 끝날 때 다음 패킷으로 진행
+                await Task.WhenAll(Task.Delay(SlowMotionDelayMs), RunMapHookSafeAsync(item));
             }
             else if (Mode == ReplayMode.SingleStep)
             {
+                // 수동 1스텝: 현재 패킷의 맵 동작을 먼저 보여준 뒤 [다음 패킷 ▶] 클릭 대기
+                await RunMapHookSafeAsync(item);
+
                 var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _stepQueue.Enqueue(tcs);
                 Application.Current.Dispatcher.Invoke(() => StepWaitingChanged?.Invoke(true));
                 await tcs.Task;
+            }
+            else
+            {
+                await RunMapHookSafeAsync(item);
             }
         }
         finally

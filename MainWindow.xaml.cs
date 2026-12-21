@@ -1,5 +1,6 @@
 ﻿using MiniROP.Engine;
 using MiniROP.Scenarios;
+using MiniROP.Visualization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -11,6 +12,10 @@ public partial class MainWindow : Window
     private readonly RopServer _rop = new(); 
     private readonly MqttBroker _broker = new();
     private readonly EmsServer _ems = new(); //  신축 승강기 EMS 서버(:5002)
+
+    private Visualization.RopMapWindow? _mapWindow;
+    private Visualization.RnrAuditWindow? _rnrWindow;
+    private readonly SceneMapBridge _mapBridge;
 
     private readonly Ex001Runner _ex001Runner = new();
     private readonly Ex002Runner _ex002Runner = new();
@@ -26,6 +31,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TraceListBox.ItemsSource = SceneRuntime.Traces;
+        _mapBridge = new Visualization.SceneMapBridge(() => _mapWindow);
+        SceneRuntime.TraceHookAsync = _mapBridge.OnTraceAsync;
+
         UpdateScenarioLabels();
 
         SceneRuntime.TraceAdded += item =>
@@ -44,7 +52,7 @@ public partial class MainWindow : Window
             await _broker.StartAsync();
             await _ems.StartAsync();
             await _rop.StartAsync();
-            ServerStatusText.Text = "● ROP(HTTP:5000) · EMS(:5002) · MQTT(:11883) 구동 중";
+            ServerStatusText.Text = $"● ROP(HTTP:5000) · EMS(:5002) · MQTT(:{MqttBroker.BrokerPort}) 구동 중";
             ServerStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
             BtnOff.IsEnabled = true;
             BtnOn.IsEnabled = true;
@@ -56,6 +64,32 @@ public partial class MainWindow : Window
             await _ems.StopAsync();
             await _broker.StopAsync();
         };
+    }
+
+    private void BtnOpenMap_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mapWindow is not { IsLoaded: true })
+        {
+            _mapWindow = new Visualization.RopMapWindow { Owner = this };
+            _mapWindow.Show();
+        }
+        else
+        {
+            _mapWindow.Activate();
+        }
+    }
+
+    private void BtnOpenRnrLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rnrWindow is not { IsLoaded: true })
+        {
+            _rnrWindow = new Visualization.RnrAuditWindow { Owner = this };
+            _rnrWindow.Show();
+        }
+        else
+        {
+            _rnrWindow.Activate();
+        }
     }
 
     private void ScenarioCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -119,6 +153,7 @@ public partial class MainWindow : Window
         }
     }
 
+
     private void ModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         SceneRuntime.Mode = ModeCombo.SelectedIndex switch
@@ -143,6 +178,8 @@ public partial class MainWindow : Window
     private async void BtnDefenseOn_Click(object sender, RoutedEventArgs e)
         => await RunSimulationAsync(enableDefense: true);
 
+
+
     private async Task RunSimulationAsync(bool enableDefense)
     {
         ScenarioCombo.IsEnabled = false;
@@ -155,6 +192,7 @@ public partial class MainWindow : Window
         try
         {
             int scenarioIdx = ScenarioCombo.SelectedIndex;
+            _mapBridge.PrepareScenario(scenarioIdx, enableDefense);
 
             if (scenarioIdx == 0)
             {

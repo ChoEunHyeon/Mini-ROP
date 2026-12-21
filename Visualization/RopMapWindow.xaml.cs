@@ -29,6 +29,8 @@ namespace MiniROP.Visualization
         void SetVdaRoute(IReadOnlyList<string> baseNodes, IReadOnlyList<string>? horizonNodes = null);
         Task MoveRobotAsync(string robotId, string fromNode, string toNode, int durationMs, CancellationToken ct = default);
         Task MoveElevatorFloorAsync(int targetFloor, int durationMs, string? ridingRobotId = null, CancellationToken ct = default);
+        CancellationToken ResetForExternalScenario(double initialEvFloor, int viewFloor, string banner);
+        Task MoveRobotPartialAsync(string robotId, string fromNode, string toNode, double ratio, int durationMs, CancellationToken ct = default);
     }
 
     public partial class RopMapWindow : Window, IRopMapController
@@ -834,7 +836,7 @@ namespace MiniROP.Visualization
                 {
                     Width = 70,
                     Height = 38,
-                    Background = isSecond ? Rgb(13, 148, 136) : Rgb(37, 99, 235),
+                    Background = robotId.StartsWith("PED") ? Rgb(217, 119, 6) : (isSecond ? Rgb(13, 148, 136) : Rgb(37, 99, 235)),
                     BorderBrush = Brushes.White,
                     BorderThickness = new Thickness(1.5),
                     CornerRadius = new CornerRadius(7),
@@ -876,8 +878,8 @@ namespace MiniROP.Visualization
             if (!_robots.TryGetValue(robotId, out var rv)) return;
             rv.StateText.Text = statusText;
             rv.Root.Background = isFault
-                ? Rgb(185, 28, 28)
-                : (robotId.EndsWith("02") ? Rgb(13, 148, 136) : Rgb(37, 99, 235));
+                        ? Rgb(185, 28, 28)
+                        : (robotId.StartsWith("PED") ? Rgb(217, 119, 6) : (robotId.EndsWith("02") ? Rgb(13, 148, 136) : Rgb(37, 99, 235)));
         });
 
         public void SetSpeedGate(bool isOpen, string label = "GATE-01") => RunOnUi(() =>
@@ -958,6 +960,54 @@ namespace MiniROP.Visualization
                 rv.Position = nEnd.Pos;
                 Canvas.SetLeft(rv.Root, nEnd.Pos.X - 35);
                 Canvas.SetTop(rv.Root, nEnd.Pos.Y - 19);
+            });
+
+        public CancellationToken ResetForExternalScenario(double initialEvFloor, int viewFloor, string banner)
+        {
+            CancellationToken token = default;
+            RunOnUi(() =>
+            {
+                token = ResetScene(initialEvFloor, viewFloor);
+                TxtBanner.Text = banner;
+            });
+            return token;
+        }
+
+        public Task MoveRobotPartialAsync(string robotId, string fromNode, string toNode, double ratio, int durationMs, CancellationToken ct = default)
+            => RunOnUiAsync(async () =>
+            {
+                int? hintFloor = _robots.TryGetValue(robotId, out var existing) ? existing.Floor : null;
+                var nStart = ResolveNode(fromNode, hintFloor);
+                var nEnd = ResolveNode(toNode, nStart.Floor);
+
+                if (!_robots.TryGetValue(robotId, out var rv))
+                {
+                    SpawnRobot(robotId, nStart.Id, "MOVING", nStart.Floor);
+                    rv = _robots[robotId];
+                }
+
+                rv.Floor = nStart.Floor;
+                rv.Root.Visibility = rv.Floor == _activeFloor ? Visibility.Visible : Visibility.Collapsed;
+
+                double targetX = nStart.Pos.X + (nEnd.Pos.X - nStart.Pos.X) * ratio;
+                double targetY = nStart.Pos.Y + (nEnd.Pos.Y - nStart.Pos.Y) * ratio;
+
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < durationMs)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    double t = Math.Clamp((double)sw.ElapsedMilliseconds / durationMs, 0, 1);
+                    double x = nStart.Pos.X + (targetX - nStart.Pos.X) * t;
+                    double y = nStart.Pos.Y + (targetY - nStart.Pos.Y) * t;
+                    rv.Position = new Point(x, y);
+                    Canvas.SetLeft(rv.Root, x - 35);
+                    Canvas.SetTop(rv.Root, y - 19);
+                    await Task.Delay(16, ct);
+                }
+
+                rv.Position = new Point(targetX, targetY);
+                Canvas.SetLeft(rv.Root, targetX - 35);
+                Canvas.SetTop(rv.Root, targetY - 19);
             });
 
         public Task MoveElevatorFloorAsync(int targetFloor, int durationMs, string? ridingRobotId = null, CancellationToken ct = default)
@@ -1173,5 +1223,6 @@ namespace MiniROP.Visualization
             for (int i = 0; i < path.Count - 1; i++)
                 await MoveRobotAsync(robotId, path[i], path[i + 1], stepMs, ct);
         }
+
     }
 }

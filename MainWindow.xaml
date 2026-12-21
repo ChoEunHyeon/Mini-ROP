@@ -107,6 +107,30 @@
                             BorderThickness="0"
                             Padding="12,9"
                             Cursor="Hand" />
+                    
+                    <Button x:Name="BtnOpenRnrLog"
+                            Content="⚖️ R&amp;R 책임 감사 로그"
+                            Click="BtnOpenRnrLog_Click"
+                            DockPanel.Dock="Right"
+                            Background="#7C3AED"
+                            Foreground="White"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Padding="12,9"
+                            Margin="8,0,0,0"
+                            Cursor="Hand" />
+
+                    <Button x:Name="BtnOpenMap"
+                            Content="🗺️ 다층 빌딩 맵"
+                            Click="BtnOpenMap_Click"
+                            DockPanel.Dock="Right"
+                            Background="#0284C7"
+                            Foreground="White"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Padding="12,9"
+                            Margin="8,0,0,0"
+                            Cursor="Hand" />
                 </DockPanel>
             </StackPanel>
         </Border>
