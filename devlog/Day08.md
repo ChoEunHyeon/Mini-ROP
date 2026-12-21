@@ -3,6 +3,7 @@
 3. 패킷 로그 ↔ 다층 빌딩 맵 실시간 시각화 연동
 
 ## 다이어그램
+```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 520, "padding": 18}}}%%
 flowchart TB
     subgraph Runners["시나리오 & 프로토콜 실행 계층 (EX-001 ~ EX-009)"]
@@ -13,7 +14,6 @@ flowchart TB
         SlotD["Slot D: AmrAgent (현장 로봇)<br/>VDA 5050 orderUpdateId 검증<br/>Creep 서행(0.3m/s) · LWT 유언"]
     end
 
-```mermaid
     subgraph Runtime["중앙 이벤트 & 타이밍 동기화 버스 (SceneRuntime)"]
         Bus["PacketTrace 스트림 + 단조 시계 (MonotonicMs / SimElapsed)<br/>재생 모드 제어 (SlowMotion · SingleStep · Instant) & UI Dispatcher 마샬링"]
     end
