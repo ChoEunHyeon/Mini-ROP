@@ -1,7 +1,8 @@
+## 수정사항
 1. 단조 시계(Monotonic Clock) 도입: 서버 간 NTP 시간 동기화 오차로 인한 공방을 줄이기 위해 PacketTrace에 UI 대기 시간이 제외된 순수 시뮬레이션 경과 시각(MonotonicMs)과 직전 스텝 대비 구간 소요 시간(Hop Δms)을 추가.
 2. 다중 벤더의 R&R을 판별하기 위한 패킷 콘솔
 3. 패킷 로그 ↔ 다층 빌딩 맵 실시간 시각화 연동
-
+---
 ## 다이어그램
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 520, "padding": 18}}}%%
