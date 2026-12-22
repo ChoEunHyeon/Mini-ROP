@@ -62,7 +62,7 @@ flowchart TB
 
         SlotB ==>|"1. 저순위 포켓 대피 하달<br/>(→POCKET_1)"| Broker
         Broker ==>|"2. 대피 이동 및 안착 보고<br/>(lastNode: POCKET_1)"| Amr2
-        SlotB ==>|"3. 협로 Mutex 잠금 & 단독 통과"| Broker
+        SlotB ==>|"3. 협로 Mutex 잠금 <br/>단독 통과"| Broker
         Broker ==>|"4. VIP 협로 통과 완료 보고<br/>AMR-02 복귀"| Amr1
     end
 
