@@ -60,10 +60,10 @@ flowchart TB
         SlotB ~~~ Broker
         Broker ~~~ BottomSlots
 
-        SlotB ==>|"1. 저순위 포켓 대피 하달<br/>(updateId: 2, CORR_E→POCKET_1)"| Broker
+        SlotB ==>|"1. 저순위 포켓 대피 하달<br/>(→POCKET_1)"| Broker
         Broker ==>|"2. 대피 이동 및 안착 보고<br/>(lastNode: POCKET_1)"| Amr2
-        SlotB ==>|"3. 협로 Mutex 잠금 & 단독 통과<br/>(updateId: 2, CORR_W→CORR_E→N4)"| Broker
-        Broker ==>|"4. VIP 협로 통과 완료 보고<br/>(lastNode: N4) → AMR-02 복귀"| Amr1
+        SlotB ==>|"3. 협로 Mutex 잠금 & 단독 통과"| Broker
+        Broker ==>|"4. VIP 협로 통과 완료 보고<br/>AMR-02 복귀"| Amr1
     end
 
     style Arbiter fill:#5b21b6,stroke:#a78bfa,stroke-width:2px,color:#ffffff
