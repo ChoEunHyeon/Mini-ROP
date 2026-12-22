@@ -38,6 +38,19 @@ public record Ex008Result(bool FlapCollisionIncident, int AutoSlamPreventedCount
 public record CctvVisionMessage(string CameraId, string ZoneId, string ZoneStatus, int FrameAgeMs, int TtlLimitMs);
 public record Ex009Result(bool BlindCornerIncident, int StaleFrameRejectedCount, bool FailSafeCreepApplied);
 
+// 단일 경로 우선순위 지정
+public record CorridorParticipant(
+    string RobotId,
+    string OrderId,
+    int Priority,
+    string LoadStatus,
+    string EntryNode,
+    string[] TargetPath,
+    string? PocketNode = null);
+
+public record Ex010Result(bool HeadOnDeadlockOccurred, int PocketYieldCount, bool BothReachedDestination);
+
+
 public class MqttBroker
 {
     public const int BrokerPort = 21883; 

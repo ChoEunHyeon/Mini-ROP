@@ -69,6 +69,8 @@ public static class SceneRuntime
         StepWaitingChanged?.Invoke(false);
     }
 
+
+    
     public static async Task LogAsync(string from, string to, string proto, string summary, string tag, string raw)
     {
         var item = new PacketTrace(
@@ -91,8 +93,17 @@ public static class SceneRuntime
 
             static async Task RunMapHookSafeAsync(PacketTrace trace)
             {
-                if (TraceHookAsync == null) return;
-                try { await TraceHookAsync(trace); }
+                var hook = TraceHookAsync;
+                var dispatcher = Application.Current?.Dispatcher;
+                if (hook == null || dispatcher == null) return;
+
+                try
+                {
+                    if (dispatcher.CheckAccess())
+                        await hook(trace);
+                    else
+                        await dispatcher.InvokeAsync(() => hook(trace)).Task.Unwrap();
+                }
                 catch (OperationCanceledException) { }
             }
 

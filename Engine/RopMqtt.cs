@@ -18,6 +18,24 @@ public class RopMqtt : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _nodeLocks = new();
     private readonly ConcurrentDictionary<string, string> _faultIsolatedNodes = new();
     private readonly ConcurrentDictionary<string, string> _lastRobotNodes = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<Vda5050StateMessage>> _robotStateWaiters = new();
+
+    public async Task<Vda5050StateMessage> WaitForNodeArrivalStateAsync(string robotId, string targetNode)
+    {
+        while (true)
+        {
+            var tcs = new TaskCompletionSource<Vda5050StateMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _robotStateWaiters[robotId] = tcs;
+
+            // 이미 도착 보고가 들어온 상태라면 즉시 반환
+            if (_lastRobotNodes.TryGetValue(robotId, out var cur) && cur == targetNode)
+                return new Vda5050StateMessage("", 0, cur, "ARRIVED");
+
+            var state = await tcs.Task;
+            if (state.LastNodeId == targetNode)
+                return state;
+        }
+    }
 
     private TaskCompletionSource<SpeedGateStateMessage>? _gateAckWaiter; // 스피드게이트 응답 UI 동기화용
     private TaskCompletionSource<CctvVisionMessage>? _cctvAckWaiter; // [EX-009] CCTV 비전 패킷 대기용
@@ -25,6 +43,9 @@ public class RopMqtt : IAsyncDisposable
 
     public int StaleFrameRejectedCount { get; private set; }
     public bool FailSafeCreepApplied { get; private set; }
+
+    private string? _corridorMutexHolder;
+    public int PocketYieldCount { get; private set; }
 
     public bool TailgatingAlertRaised { get; private set; }
 
@@ -45,6 +66,8 @@ public class RopMqtt : IAsyncDisposable
         _lastCctvVision = null;
         StaleFrameRejectedCount = 0;
         FailSafeCreepApplied = false;
+        _corridorMutexHolder = null;
+        PocketYieldCount = 0;
     }
 
     // 다른 로봇 이동 불가능하도록 노드 잠금
@@ -270,6 +293,86 @@ public class RopMqtt : IAsyncDisposable
         return (DeadlockOccurred: false, Rerouted: false);
     }
 
+    // 단일 차선 협로 양방향 진입시 회피 포켓 양보 
+    public async Task<bool> ArbitrateSingleLaneCorridorAsync(
+        CorridorParticipant robotA, CorridorParticipant robotB, bool enableMutexArbitration)
+    {
+        // 1. [방어 OFF] 구간 Mutex 잠금 없이 양쪽 로봇에 서로 반대 방향의 협로 통과 Base를 동시 하달
+        if (!enableMutexArbitration)
+        {
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "BUG",
+                $"⚠️ [양방향 협로 동시 승인] 단일 차선(CORR_W↔CORR_E) 구간 Mutex 미적용 → {robotA.RobotId}, {robotB.RobotId} 동시 진입 허가!",
+                "WARN",
+                $"ConflictZone: ZONE_CORR_5F (Max Capacity: 1)\nSimultaneous Orders: {robotA.RobotId}[{string.Join("→", robotA.TargetPath)}] vs {robotB.RobotId}[{string.Join("→", robotB.TargetPath)}]");
+
+            await SendOrderAsync(robotA.RobotId,
+                new Vda5050OrderMessage(robotA.OrderId, OrderUpdateId: 2, BaseNodes: robotA.TargetPath),
+                logSummary: $"PUBLISH order ({robotA.RobotId} 협로 무검증 진입 [{string.Join("→", robotA.TargetPath)}])");
+
+            await SendOrderAsync(robotB.RobotId,
+                new Vda5050OrderMessage(robotB.OrderId, OrderUpdateId: 2, BaseNodes: robotB.TargetPath),
+                logSummary: $"PUBLISH order ({robotB.RobotId} 반대편 협로 동시 진입 [{string.Join("→", robotB.TargetPath)}])");
+
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
+                $"🚨 [협로 정면 교착 발생] {robotA.RobotId} ↔ {robotB.RobotId} 단일 차선 중앙 대치! (후진 불가 · 상호 경로 잠금으로 무한 Deadlock)",
+                "DROPPED",
+                "Zone: ZONE_CORR_5F\nState: HEAD_ON_STANDOFF_DEADLOCK\nResolution: Manual Operator Intervention Required");
+
+            return true; // Deadlock 발생
+        }
+
+        // 2. [방어 ON] 미션 우선순위 비교 
+        var (winner, yielder) = robotA.Priority >= robotB.Priority ? (robotA, robotB) : (robotB, robotA);
+        string pocket = yielder.PocketNode ?? "POCKET_1";
+
+        await SceneRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
+            $"[협로 우선순위 중재] ZONE_CORR_5F 경합 감지 → 저순위 {yielder.RobotId}({yielder.LoadStatus}, P:{yielder.Priority}) {pocket} 양보 지시 / {winner.RobotId}(P:{winner.Priority}) 대기 홀딩",
+            "BLOCKED",
+            $"Zone: ZONE_CORR_5F (Single-Lane Mutex)\nWinner: {winner.RobotId} (Priority {winner.Priority}, {winner.LoadStatus})\nYielder: {yielder.RobotId} (Priority {yielder.Priority}, {yielder.LoadStatus}) -> Retreat to {pocket}");
+
+        // Step A: 저순위 공차 로봇을 회피 포켓으로 먼저 퇴피시켜 협로 출구를 비움
+        await SendOrderAsync(yielder.RobotId,
+            new Vda5050OrderMessage(yielder.OrderId, OrderUpdateId: 2, BaseNodes: [yielder.EntryNode, pocket]),
+            logSummary: $"PUBLISH order (updateId: 2, {yielder.RobotId} 회피 포켓 [{yielder.EntryNode}→{pocket}] 대피 이동)");
+
+        // Step B: VDA 5050 state로 포켓 안착 검증 후 협로 구간 Mutex 잠금
+        _lastRobotNodes.TryGetValue(yielder.RobotId, out var yielderNode);
+        if (yielderNode != pocket) return true;
+
+        PocketYieldCount++;
+        _corridorMutexHolder = winner.RobotId;
+
+        await SceneRuntime.LogAsync("SlotB", "SlotB", "INTERLOCK",
+            $"[회피 안착 검증 & Mutex 잠금] {yielder.RobotId} == {pocket} 확인 → ZONE_CORR_5F 독점권 {_corridorMutexHolder} 부여!",
+            "RECOVERED",
+            $"Verified Yielder Node: {yielderNode}\nMutex Locked By: {_corridorMutexHolder}\nAction: Extend Base for {_corridorMutexHolder}");
+
+        // Step C: 고순위 적재 로봇 협로 단독 통과 
+        await SendOrderAsync(winner.RobotId,
+            new Vda5050OrderMessage(winner.OrderId, OrderUpdateId: 2, BaseNodes: winner.TargetPath),
+            logSummary: $"PUBLISH order (updateId: 2, [협로 독점 허가] {winner.RobotId} [{string.Join("→", winner.TargetPath)}] 통과)");
+
+        // Step D: 협로를 완전히 빠져나간 것 확인 후 Mutex 해제 & 복귀
+        _lastRobotNodes.TryGetValue(winner.RobotId, out var winnerNode);
+        if (winnerNode == winner.TargetPath[^1])
+        {
+            _corridorMutexHolder = null;
+            string[] resumePath = [pocket, .. yielder.TargetPath];
+
+            await SceneRuntime.LogAsync("SlotB", "SlotB", "TRAFFIC",
+                $"[협로 진출 확인 & Mutex 해제] {winner.RobotId} == {winnerNode} 통과 완료 → 대기 중이던 {yielder.RobotId} 복귀 허가!",
+                "RECOVERED",
+                $"Corridor Cleared By: {winner.RobotId}\nMutex State: RELEASED\nResume Path ({yielder.RobotId}): [{string.Join(" → ", resumePath)}]");
+
+            await SendOrderAsync(yielder.RobotId,
+                new Vda5050OrderMessage(yielder.OrderId, OrderUpdateId: 3, BaseNodes: resumePath),
+                logSummary: $"PUBLISH order (updateId: 3, [복귀] {yielder.RobotId} [{string.Join("→", resumePath)}] 주행 재개)",
+                logTag: "RECOVERED");
+        }
+
+        return false;
+    }
+
     // Connection으로 끝나면 Connection 처리 구문, 나머지는 State 처리 구문
     private Task OnMqttMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {
@@ -390,7 +493,7 @@ public class RopMqtt : IAsyncDisposable
 
         string tag = state.ErrorCode switch
         {
-            "REVERSE_COLLISION_RISK" or "DOOR_COLLISION_ABORT" => "DROPPED",
+            "REVERSE_COLLISION_RISK" or "DOOR_COLLISION_ABORT" or "HEAD_ON_DEADLOCK_ABORT" => "DROPPED",
             "STALE_UPDATE_IGNORED" => "RECOVERED",
             _ => "OK"
         };

@@ -135,6 +135,22 @@ public static class RnrAuditAnalyzer
             return (RnrDomain.SlotB_RopCore, "Slot B ↔ Slot D (인터락 실패)", "FAULT",
                 "상위 관제(ROP)의 비동기/TTL/인터락 검증 누락으로 로봇이 위험 구간에 진입해 E-STOP 발생 → 관제 연동 로직 보완 대상");
         }
+        // 4-2. 단일 차선 협로 양방향 조우 시 온보드 LiDAR 정지 vs 상위 ROP 구간 Mutex 책임 분리
+        if (t.Protocol == "LIDAR-SAFETY")
+        {
+            return (RnrDomain.SlotD_RobotVendor, "Slot D (온보드 안전 LiDAR)", "SLA_WARN",
+                "로봇 온보드 LiDAR는 충돌 직전 정상 감속·정지함(HW 결함 아님) → 원인: 상위 ROP의 단일 차선 구간 Mutex 미적용");
+        }
+        if (s.Contains("협로 정면 교착 발생"))
+        {
+            return (RnrDomain.SlotB_RopCore, "Slot B (우리 ROP 관제)", "FAULT",
+                "단일 차선(CORR_W↔CORR_E) 양방향 동시 진입 허가로 정면 대치 유발 → ROP 트래픽 엔진 구간 Mutex 및 포켓 양보 로직 필수");
+        }
+        if (s.Contains("협로 우선순위 중재") || s.Contains("회피 안착 검증") || s.Contains("협로 진출 확인"))
+        {
+            return (RnrDomain.SlotB_RopCore, "Slot B (우리 ROP 관제)", "ROP_DEFENDED",
+                "우선순위 기반 POCKET_1 퇴피 선행 및 ZONE_CORR_5F Mutex 잠금·해제로 양방향 정면 대치 무사고 방어 완료");
+        }
 
         // 5. 우리 통합 관제(Slot B: ROP Core) 자체 버그(방어 OFF) vs 방어 성공(방어 ON)
         if (t.Protocol == "BUG" || s.Contains("유령 화물 고립") || s.Contains("교차로 데드락 발생"))

@@ -84,6 +84,11 @@ public class SceneMapBridge
                 _ct = map.ResetForExternalScenario(5.0, 5, $"[EX-009 · {modeLabel}] 5F 사각지대 코너(N5) AI CCTV 추론 지연(5.2s) 검증...");
                 map.SpawnRobot("AMR-01", "CORR_W", "1.2m/s", 5);
                 break;
+            case 9: // EX-010: 5F 단일 차선 협로 정면 대치 & 우선순위 양보
+                _ct = map.ResetForExternalScenario(5.0, 5, $"[EX-010 · {modeLabel}] 5F 단일 차선 협로 양방향 경합 및 POCKET_1 우선순위 양보 검증...");
+                map.SpawnRobot("AMR-01", "N2", "VIP(P:100)", 5);
+                map.SpawnRobot("AMR-02", "N4", "EMPTY(P:20)", 5);
+                break;
         }
     }
 
@@ -103,6 +108,7 @@ public class SceneMapBridge
             6 => HandleEx007Async(map, t),
             7 => HandleEx008Async(map, t),
             8 => HandleEx009Async(map, t),
+            9 => HandleEx010Async(map, t),
             _ => Task.CompletedTask
         };
     }
@@ -507,6 +513,85 @@ public class SceneMapBridge
 
             map.SetRobotStatus("AMR-01", "SAFE_0.3m/s");
             map.SetBanner("✅ [Fail-Safe 서행 통과] 0.3m/s 저속 진입 중 온보드 LiDAR 근거리 인지로 보행자 충격 없이 안전 통과!");
+        }
+
+    }
+
+    // ==================== EX-010: 단일 차선 협로 정면 대치 & POCKET_1 우선순위 양보 ====================
+    private async Task HandleEx010Async(IRopMapController map, PacketTrace t)
+    {
+        if (t.Summary.Contains("[AMR-01 주행 갱신] updateId: 1"))
+        {
+            map.SetVdaRoute(["N2", "CORR_W"], ["CORR_W", "CORR_E", "N4"]);
+            map.SetRobotStatus("AMR-01", "WAIT:CORR_W");
+            await map.MoveRobotAsync("AMR-01", "N2", "CORR_W", StepMs(520, 260), _ct);
+        }
+        else if (t.Summary.Contains("[AMR-02 주행 갱신] updateId: 1"))
+        {
+            map.SetVdaRoute(["N4", "CORR_E"], ["CORR_E", "CORR_W", "N2"]);
+            map.SetRobotStatus("AMR-02", "WAIT:CORR_E");
+            await map.MoveRobotAsync("AMR-02", "N4", "CORR_E", StepMs(520, 260), _ct);
+        }
+        else if (t.Summary.Contains("[양방향 협로 동시 승인]"))
+        {
+            map.SetVdaRoute(["CORR_W", "CORR_E"]);
+            map.SetBanner("⚠️ [구간 Mutex 미적용] 양측 입구 로봇(AMR-01, AMR-02)에 단일 차선 협로 동시 진입 허가!");
+        }
+        else if (t.Summary.Contains("[AMR-01 비상 정지]"))
+        {
+            // 협로 서측에서 28% 지점까지 진입 후 맞은편 로봇 감지로 정지
+            await map.MoveRobotPartialAsync("AMR-01", "CORR_W", "CORR_E", 0.28, StepMs(420, 220), _ct);
+            map.SetRobotStatus("AMR-01", "STANDOFF!", isFault: true);
+        }
+        else if (t.Summary.Contains("[AMR-02 비상 정지]"))
+        {
+            // 협로 동측에서 28% 지점까지 진입 -> AMR-01 바로 코앞에서 범퍼 맞대고 대치!
+            await map.MoveRobotPartialAsync("AMR-02", "CORR_E", "CORR_W", 0.28, StepMs(420, 220), _ct);
+            map.SetRobotStatus("AMR-02", "STANDOFF!", isFault: true);
+        }
+        else if (t.Summary.Contains("[협로 정면 교착 발생]"))
+        {
+            map.SetBanner("🚨 [정면 대치 데드락] 협로 중앙에서 AMR-01 ↔ AMR-02 마주 보고 고립! (후진 불가 · 무한 대기)");
+        }
+        else if (t.Summary.Contains("[협로 우선순위 중재]"))
+        {
+            map.SetVdaRoute(["CORR_E", "POCKET_1"], ["CORR_W", "CORR_E", "N4"]);
+            map.SetRobotStatus("AMR-01", "HOLD(P:100)");
+            map.SetRobotStatus("AMR-02", "YIELD→PKT");
+            map.SetBanner("🛡️ [우선순위 중재] VIP 화물 AMR-01(P:100) 통과를 위해 공차 AMR-02(P:20)를 POCKET_1으로 먼저 대피!");
+        }
+        else if (_defenseEnabled && t.Summary.Contains("[AMR-02 주행 갱신] updateId: 2"))
+        {
+            await map.MoveRobotAsync("AMR-02", "CORR_E", "POCKET_1", StepMs(520, 260), _ct);
+            map.SetRobotStatus("AMR-02", "IN_POCKET");
+        }
+        else if (t.Summary.Contains("[회피 안착 검증 & Mutex 잠금]"))
+        {
+            map.SetCorridorMutex("AMR-01");
+            map.SetVdaRoute(["CORR_W", "CORR_E", "N4"]);
+            map.SetBanner("🔒 [협로 Mutex 잠금] AMR-02 포켓 안착 검증 완료 → ZONE_CORR_5F 독점권 AMR-01 부여!");
+        }
+        else if (_defenseEnabled && t.Summary.Contains("[AMR-01 주행 갱신] updateId: 2"))
+        {
+            map.SetRobotStatus("AMR-01", "VIP_PASS");
+            await map.MoveRobotAsync("AMR-01", "CORR_W", "CORR_E", StepMs(480, 240), _ct);
+            await map.MoveRobotAsync("AMR-01", "CORR_E", "N4", StepMs(450, 220), _ct);
+            map.SetRobotStatus("AMR-01", "ARRIVED_N4");
+        }
+        else if (t.Summary.Contains("[협로 진출 확인 & Mutex 해제]"))
+        {
+            map.SetCorridorMutex(null);
+            map.SetVdaRoute(["POCKET_1", "CORR_E", "CORR_W", "N2"]);
+            map.SetBanner("🔓 [Mutex 해제 & 복귀 허가] AMR-01 협로 진출 완료 → 포켓 대기 중이던 AMR-02 본선 주행 재개!");
+        }
+        else if (t.Summary.Contains("[AMR-02 주행 갱신] updateId: 3"))
+        {
+            map.SetRobotStatus("AMR-02", "RESUMING");
+            await map.MoveRobotAsync("AMR-02", "POCKET_1", "CORR_E", StepMs(320, 160), _ct);
+            await map.MoveRobotAsync("AMR-02", "CORR_E", "CORR_W", StepMs(380, 180), _ct);
+            await map.MoveRobotAsync("AMR-02", "CORR_W", "N2", StepMs(350, 170), _ct);
+            map.SetRobotStatus("AMR-02", "ARRIVED_N2");
+            map.SetBanner("✅ [EX-010 완료] 단일 차선 구간 Mutex + POCKET_1 우선순위 양보로 양방향 로봇 무충돌 교행 완료!");
         }
     }
 }

@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly Ex007Runner _ex007Runner = new();
     private readonly Ex008Runner _ex008Runner = new();
     private readonly Ex009Runner _ex009Runner = new();
+    private readonly Ex010Runner _ex010Runner = new();
 
     public MainWindow()
     {
@@ -65,12 +66,12 @@ public partial class MainWindow : Window
             await _broker.StopAsync();
         };
     }
-
     private void BtnOpenMap_Click(object sender, RoutedEventArgs e)
     {
-        if (_mapWindow is not { IsLoaded: true })
+        if (_mapWindow == null)
         {
             _mapWindow = new Visualization.RopMapWindow { Owner = this };
+            _mapWindow.Closed += (_, _) => _mapWindow = null;
             _mapWindow.Show();
         }
         else
@@ -81,9 +82,10 @@ public partial class MainWindow : Window
 
     private void BtnOpenRnrLog_Click(object sender, RoutedEventArgs e)
     {
-        if (_rnrWindow is not { IsLoaded: true })
+        if (_rnrWindow == null)
         {
             _rnrWindow = new Visualization.RnrAuditWindow { Owner = this };
+            _rnrWindow.Closed += (_, _) => _rnrWindow = null;
             _rnrWindow.Show();
         }
         else
@@ -149,6 +151,12 @@ public partial class MainWindow : Window
                 BtnOff.Content = "1. 방어 OFF (지연 영상 오판 충돌)";
                 BtnOn.Content = "2. 방어 ON (TTL 폐기 & 서행 전환)";
                 ResultText.Text = "[EX-009] 사각지대 AI CCTV의 추론 지연(5.2초 전 과거 프레임) 수신 시 TTL 신선도 검증 및 0.3m/s 서행(Fail-Safe) 제어를 검증하세요.";
+                break;
+
+            case 9:
+                BtnOff.Content = "1. 방어 OFF (협로 정면 대치)";
+                BtnOn.Content = "2. 방어 ON (포켓 양보 & Mutex)";
+                ResultText.Text = "[EX-010] 단일 차선 협로 양 끝에서 적재 로봇(P:100)과 공차 로봇(P:20)이 마주칠 때 회피 포켓(POCKET_1) 양보 및 구간 Mutex 제어를 검증하세요.";
                 break;
         }
     }
@@ -267,6 +275,14 @@ public partial class MainWindow : Window
                     isSuccess: !res.BlindCornerIncident && res.StaleFrameRejectedCount > 0 && res.FailSafeCreepApplied,
                     failMsg: "[방어 OFF 결과] 5.2초 지연된 과거 'ZONE_CLEAR' 영상을 무검증 신뢰해 1.2m/s 고속 코너 진입 → 사각지대 보행자와 급접근·비상정지 사고 발생!",
                     passMsg: $"[방어 ON 결과] TTL(1.0초) 초과 Stale 프레임 {res.StaleFrameRejectedCount}건 폐기 + Fail-Safe 서행(0.3m/s) 감속 진입으로 사각지대 보행자 안전 회피 완료!");
+            }
+            else if (scenarioIdx == 9)
+            {
+                var res = await _ex010Runner.RunAsync(_rop, enableDefense);
+                SetKpiResult(
+                    isSuccess: !res.HeadOnDeadlockOccurred && res.PocketYieldCount > 0 && res.BothReachedDestination,
+                    failMsg: "[방어 OFF 결과] 단일 차선 협로(CORR_W↔CORR_E) 양방향 동시 진입 허가 → 복도 중앙 정면 대치(Head-on Standoff) 무한 데드락 발생!",
+                    passMsg: $"[방어 ON 결과] 공차 AMR-02 회피 포켓(POCKET_1) 양보 {res.PocketYieldCount}회 + 협로 Mutex 독점 통과 → 양방향 로봇 모두 목적지 무사고 도착!");
             }
         }
         finally

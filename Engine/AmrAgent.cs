@@ -25,8 +25,11 @@ public class AmrAgent : IAsyncDisposable
     public bool ReverseDriveIncident { get; private set; }
     public int RejectedStaleCount { get; private set; }
 
-    //  문턱 지연 주입 훅
+    // 진입 전 동작 지정 
     public Func<string, Task<bool>>? OnBeforeNodeArrivalAsync { get; set; }
+
+    public string AbortReasonLabel { get; set; } = "설비/사각지대 충돌 위험";
+    public string AbortErrorCode { get; set; } = "DOOR_COLLISION_ABORT";
 
     public AmrAgent(string robotId)
     {
@@ -133,26 +136,33 @@ public class AmrAgent : IAsyncDisposable
 
         // 목적지 노드 진입 직전 문턱 단차 지연 및 설비 충돌 여부 검사
         string targetNode = order.BaseNodes[^1];
+        // 목적지까지 각 경유 간선(Hop)별로 진입 전 문턱·설비·협로 충돌 여부 검사
         CurrentMaxSpeedMps = order.MaxSpeedMps;
 
+        // 로봇이 실제 하나하나 노드를 움직이는 것처럼 가정함
         if (OnBeforeNodeArrivalAsync != null)
         {
-            if (order.BaseNodes.Length >= 2)
-                CurrentNode = order.BaseNodes[^2]; // 문턱 직전 대기 노드까지 접근한 상태
-
-            bool canArrive = await OnBeforeNodeArrivalAsync(targetNode);
-            if (!canArrive)
+            int startIdx = order.BaseNodes.Length >= 2 ? 1 : 0; // 목적지 노드만 들어오는것 대비 방어 코드
+            for (int i = startIdx; i < order.BaseNodes.Length; i++)
             {
-                CurrentOrderId = order.OrderId;
-                CurrentUpdateId = order.OrderUpdateId;
+                if (i > 0)
+                    CurrentNode = order.BaseNodes[i - 1]; // 직전 출발 노드 위치 기록
 
-                await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
-                    $"🚨 [{RobotId} 비상 정지] 설비/사각지대 충돌 위험 감지로 경계선 급정지(E-STOP) — {targetNode} 진입 실패!",
-                    "DROPPED",
-                    $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode}\nSpeedAtEntry: {CurrentMaxSpeedMps:0.0} m/s\nFailedTarget: {targetNode}");
+                string hopTarget = order.BaseNodes[i];
+                bool canArrive = await OnBeforeNodeArrivalAsync(hopTarget);
+                if (!canArrive)
+                {
+                    CurrentOrderId = order.OrderId;
+                    CurrentUpdateId = order.OrderUpdateId;
 
-                await ReportStateAsync("E_STOP_THRESHOLD_JAM", "DOOR_COLLISION_ABORT");
-                return;
+                    await SceneRuntime.LogAsync("SlotD", "SlotD", "VDA5050",
+                        $"🚨 [{RobotId} 비상 정지] {AbortReasonLabel} 감지로 경계선 급정지(E-STOP) — {hopTarget} 진입 실패!",
+                        "DROPPED",
+                        $"OrderId: {CurrentOrderId}\nStoppedAt: {CurrentNode}\nSpeedAtEntry: {CurrentMaxSpeedMps:0.0} m/s\nFailedTarget: {hopTarget}");
+
+                    await ReportStateAsync("E_STOP_THRESHOLD_JAM", AbortErrorCode);
+                    return;
+                }
             }
         }
 
